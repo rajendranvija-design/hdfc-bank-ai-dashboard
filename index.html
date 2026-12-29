@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HDFC Bank AI Market Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141d33;--muted:#9aa8c4;--line:#263451;--accent:#70b7ff;--green:#35c98a;--amber:#f2bd5b}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1020,#111b30);color:#edf3ff;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1120px;margin:auto;padding:32px 20px 60px}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:clamp(26px,4vw,38px);margin:0}.sub,.muted{color:var(--muted)}.pill{border:1px solid #785c27;color:var(--amber);padding:6px 11px;border-radius:30px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}.panel{background:#141d33;border:1px solid var(--line);border-radius:16px;padding:18px}.label{color:var(--muted);font-size:13px}.value{font-size:25px;font-weight:700;margin-top:6px}.section{margin-top:20px}.section h2{font-size:19px;margin:0 0 12px}.notice{border-left:3px solid var(--amber);padding:12px 14px;background:#211e19;border-radius:8px;color:#f4dfb8}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500;font-size:13px}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:3px 8px;color:var(--muted);font-size:12px}
+footer{margin-top:30px;color:var(--muted);font-size:12px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.panel{padding:15px}}
+</style></head>
+<body><main>
+<div class="top"><div><h1>HDFC Bank AI Dashboard</h1><div class="sub">NSE: HDFCBANK · Intraday and daily research</div></div><span class="pill">DATA FEED NOT CONNECTED</span></div>
+<div class="grid">
+<div class="panel"><div class="label">15-minute outlook</div><div class="value">Awaiting data</div><div class="muted">No live signal generated</div></div>
+<div class="panel"><div class="label">Next trading day</div><div class="value">Awaiting data</div><div class="muted">No forecast generated</div></div>
+<div class="panel"><div class="label">Model validation</div><div class="value">Not evaluated</div><div class="muted">Accuracy requires historical out-of-sample tests</div></div>
+</div>
+<div class="section panel"><h2>Prediction log</h2><div class="notice">Predictions are intentionally disabled until a verifiable market-data feed and historical validation pipeline are connected. This dashboard will not display fabricated prices, signals, or accuracy figures.</div><p class="muted">Planned fields: timestamp, horizon, predicted direction, expected price range, actual outcome, and model error.</p></div>
+<div class="section panel"><h2>Coverage</h2><table><thead><tr><th>Instrument</th><th>Horizon</th><th>Status</th></tr></thead><tbody><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>15-minute</td><td><span class="tag">Feed pending</span></td></tr><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>Next trading day</td><td><span class="tag">Feed pending</span></td></tr></tbody></table></div>
+<footer>Research tool only. Not investment advice or an instruction to trade. Market predictions are estimates, never guarantees. Free hosting does not guarantee free or reliable market data.</footer>
+</main></body></html>
