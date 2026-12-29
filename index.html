@@ -107,7 +107,7 @@ function exportExcelCsv(filename,headers,rows){
 
 function setMomentum(id,p){
  const el=document.getElementById(id);if(!el)return;
- if(!p||p.status!=='experimental'){el.textContent='NOT AVAILABLE';el.style.color='#b6c3d9';return;}
+ if(!p||p.status==='unavailable'){el.textContent='DATA UNAVAILABLE';el.style.color='#b6c3d9';return;}if(p.status==='not_validated'){el.textContent='NO RELIABLE EDGE';el.style.color='#f2c66d';el.title=p.message||'Model did not beat the baseline by the required validation margin.';return;}if(p.status!=='experimental'){el.textContent='VALIDATION PENDING';el.style.color='#b6c3d9';return;}
  const dir=p.direction==='UP'?'UP':p.direction==='DOWN'?'DOWN':'NEUTRAL';
  el.textContent=dir+(Number.isFinite(Number(p.probability_up_pct))?' · '+(dir==='DOWN'?100-Number(p.probability_up_pct):Number(p.probability_up_pct)).toFixed(1)+'% chance':'');
  el.style.color=dir==='UP'?'#35c98a':dir==='DOWN'?'#ff7777':'#f2c66d';
@@ -129,7 +129,7 @@ function renderMarketContext(ctx,ip,dp,nextSession,updatedAt){
  const timeEl=document.getElementById('momentum5mTime');if(timeEl)timeEl.textContent='Last checked: '+(updatedAt?new Date(updatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST':'time unavailable');
  const dateEl=document.getElementById('momentumDayDate');if(dateEl)dateEl.textContent=nextSession&&nextSession.session_date?new Date(nextSession.session_date+'T00:00:00+05:30').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'date unavailable';
  const summary=document.getElementById('marketSummary'), highlights=document.getElementById('marketHighlights'), limits=document.getElementById('marketLimits');
- if(!ctx||ctx.status!=='available'){summary.textContent='Market explanation is not available in this update.';return;}
+ if(!ctx||ctx.status!=='available'){summary.textContent=ctx?.message||'Market explanation is not available in this update.';return;}
  const factors=(ctx.factors||[]).filter(x=>x.impact==='positive'||x.impact==='negative');
  const pos=factors.filter(x=>x.impact==='positive'),neg=factors.filter(x=>x.impact==='negative');
  summary.textContent=(ctx.overall_tone==='positive'?'Broader market conditions are leaning positive.':ctx.overall_tone==='negative'?'Broader market conditions are leaning negative.':'Broader market conditions are mixed.')+' '+(ctx.plain_summary||'');
