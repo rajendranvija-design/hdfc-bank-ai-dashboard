@@ -366,9 +366,13 @@ def model_comparison(df, horizon):
     x = features(df)
     close = df["Close"].astype(float)
     nxt = close.shift(-1)
+    valid_next = nxt.notna()
+    if "5-minute" in horizon:
+        delta_minutes = pd.Series(df.index, index=df.index).shift(-1).sub(pd.Series(df.index, index=df.index)).dt.total_seconds().div(60)
+        valid_next &= delta_minutes.eq(5)
     frame = x.copy()
-    frame["direction"] = (nxt > close).where(nxt.notna())
-    frame["target_return"] = (nxt / close - 1).where(nxt.notna())
+    frame["direction"] = (nxt > close).where(valid_next)
+    frame["target_return"] = (nxt / close - 1).where(valid_next)
     frame = frame.replace([np.inf,-np.inf],np.nan).dropna()
     if len(frame) < 220:
         return {"status":"insufficient_data","message":"Not enough clean rows for paired walk-forward testing."}
