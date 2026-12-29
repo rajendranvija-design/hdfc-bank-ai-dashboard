@@ -6,6 +6,7 @@ on:
       - '.github/workflows/refresh-data.yml'
       - 'refresh_data.py'
       - 'requirements.txt'
+      - 'index.html'
   schedule:
     - cron: "5,20,35,50 3-9 * * 1-5"
   workflow_dispatch:
