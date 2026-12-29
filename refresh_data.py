@@ -126,7 +126,7 @@ def filter_nse_session(df):
 
 def main():
     now = datetime.now(timezone.utc).isoformat()
-    intraday = yf.Ticker(TICKER).history(period="60d", interval="15m", auto_adjust=False, prepost=False)
+    intraday = yf.Ticker(TICKER).history(period="60d", interval="5m", auto_adjust=False, prepost=False)
     daily = yf.Ticker(TICKER).history(period="5y", interval="1d", auto_adjust=False)
     intraday = intraday.dropna(subset=["Open","High","Low","Close"])
     intraday = filter_nse_session(intraday)
@@ -139,7 +139,7 @@ def main():
       "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
       "intraday_last":frame_to_records(intraday)[-240:],
       "daily_last":frame_to_records(daily)[-260:],
-      "intraday_prediction":model_result(intraday,"next 15-minute candle"),
+      "intraday_prediction":model_result(intraday,"next 5-minute candle"),
       "daily_prediction":model_result(daily,"next trading day"),
       "intraday_price_test":price_prediction_result(intraday,"next 15-minute candle",240),
       "daily_price_test":price_prediction_result(daily,"next trading day",180),
