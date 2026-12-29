@@ -28,6 +28,7 @@ const stockConfigs={
  TATAELXSI:{name:'Tata Elxsi',ticker:'TATAELXSI.NS',exchange:'NSE',file:'data/TATAELXSI.json',entry:3100.75,qty:20},
  NSEINDIA:{name:'NSE Ltd.',ticker:'544937.BO',exchange:'BSE',file:'data/NSEINDIA.json',entry:1802.36,qty:33}
 };
+const fmt=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
 const stockSelect=document.getElementById('stockSelect');
 const requestedStock=new URLSearchParams(location.search).get('stock');
 const selectedStock=stockConfigs[requestedStock]?requestedStock:'HDFCBANK';
@@ -44,7 +45,7 @@ document.getElementById('holdingQuantity').textContent=stock.qty.toLocaleString(
 document.getElementById('holdingInvested').textContent='₹'+(stock.entry*stock.qty).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 document.getElementById('holdingHoverNote').textContent='Hover over any 5-minute chart point to see estimated '+stock.name+' P/L at that candle. Positive P/L is green; negative P/L is red. Mark-to-market before brokerage, taxes and other charges.';
 
-const fmt=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+
 function pred(card,p){if(p.status==='experimental'){const up=Number(p.probability_up_pct),down=100-up;card.querySelector('.value').textContent=(p.direction==='UP'?'More likely to rise':p.direction==='DOWN'?'More likely to fall':'No clear direction')+' · '+(p.direction==='DOWN'?down:up).toFixed(1)+'% chance';card.querySelector('.muted').textContent='Price used: ₹'+fmt(p.reference_price)+' · possible range: ₹'+fmt(p.estimated_low)+' to ₹'+fmt(p.estimated_high)+' · In past tests, direction was right '+p.test_accuracy_pct+'% of the time ('+p.test_samples+' checks).';}else{card.querySelector('.value').textContent='Forecast not available';card.querySelector('.muted').textContent=p.message||'No forecast available yet';}}
 function chart(id,rows){const svg=document.getElementById(id),data=(rows||[]).slice(-30);if(!data.length){svg.innerHTML='<text x="400" y="115" text-anchor="middle" fill="#9aa8c4">No test samples for selected date range</text>';return;}const L=48,R=780,T=18,B=180,H=B-T,W=R-L;let s='';[0,50,100].forEach(v=>{let y=B-v/100*H;s+='<line x1="'+L+'" y1="'+y+'" x2="'+R+'" y2="'+y+'" stroke="#263451"/><text x="38" y="'+(y+4)+'" text-anchor="end" fill="#9aa8c4" font-size="11">'+v+'%</text>';});const pts=data.map((d,i)=>[L+(data.length===1?W/2:i*W/(data.length-1)),B-Math.max(0,Math.min(100,d.accuracy_pct))/100*H]);s+='<polyline fill="none" stroke="#70b7ff" stroke-width="3" points="'+pts.map(p=>p.join(',')).join(' ')+'"/>';pts.forEach((p,i)=>{s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#35c98a"><title>'+data[i].date+': '+data[i].accuracy_pct+'%, '+data[i].samples+' samples</title></circle>';});s+='<text x="'+L+'" y="211" fill="#9aa8c4" font-size="11">'+data[0].date+'</text><text x="'+R+'" y="211" text-anchor="end" fill="#9aa8c4" font-size="11">'+data[data.length-1].date+'</text>';svg.innerHTML=s;}
 
