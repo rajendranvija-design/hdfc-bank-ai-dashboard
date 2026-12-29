@@ -34,6 +34,91 @@ def frame_to_records(df):
         rows.append({"time": ts.isoformat(), **{k.lower(): round(float(r[k]), 2) for k in ["Open","High","Low","Close","Volume"] if k in r and pd.notna(r[k])}})
     return rows
 
+def validate_ohlcv(df, label):
+    """Normalize and validate OHLCV data before it reaches models or exports."""
+    if df is None or df.empty:
+        raise RuntimeError(f"{label}: provider returned no rows.")
+    out = df.copy()
+    if isinstance(out.columns, pd.MultiIndex):
+        out.columns = out.columns.get_level_values(0)
+    required = ["Open", "High", "Low", "Close", "Volume"]
+    missing = [c for c in required if c not in out.columns]
+    if missing:
+        raise RuntimeError(f"{label}: missing columns: {', '.join(missing)}")
+    idx = pd.DatetimeIndex(out.index)
+    if idx.tz is None:
+        idx = idx.tz_localize("Asia/Kolkata")
+    else:
+        idx = idx.tz_convert("Asia/Kolkata")
+    out.index = idx
+    duplicate_count = int(out.index.duplicated(keep="last").sum())
+    out = out[~out.index.duplicated(keep="last")].sort_index()
+    for col in required:
+        out[col] = pd.to_numeric(out[col], errors="coerce")
+    values = out[required].to_numpy(dtype=float)
+    finite = np.isfinite(values).all(axis=1)
+    positive = (out[["Open", "High", "Low", "Close"]] > 0).all(axis=1)
+    ordered = (
+        (out["High"] >= out[["Open", "Close", "Low"]].max(axis=1)) &
+        (out["Low"] <= out[["Open", "Close", "High"]].min(axis=1)) &
+        (out["High"] >= out["Low"]) &
+        (out["Volume"] >= 0)
+    )
+    valid = finite & positive.to_numpy() & ordered.to_numpy()
+    invalid_count = int((~valid).sum())
+    if invalid_count:
+        raise RuntimeError(f"{label}: rejected {invalid_count} invalid OHLCV row(s); refresh stopped.")
+    returns = out["Close"].pct_change().abs()
+    jump_count = int((returns > 0.15).sum())
+    issues = []
+    if duplicate_count:
+        issues.append(f"Removed {duplicate_count} duplicate timestamp(s).")
+    if jump_count:
+        issues.append(f"Review required: {jump_count} close-to-close move(s) exceeded 15%.")
+    return out, {
+        "rows": int(len(out)),
+        "duplicate_timestamps_removed": duplicate_count,
+        "invalid_rows": invalid_count,
+        "large_price_moves_over_15pct": jump_count,
+        "status": "warning" if issues else "passed",
+        "issues": issues
+    }
+
+
+def latest_completed_daily_close(daily, now=None):
+    """Return the latest completed daily close; never use today's partial candle pre-close."""
+    now = now or datetime.now(ZoneInfo("Asia/Kolkata"))
+    today = now.date()
+    eligible = daily
+    if now.time() < datetime.strptime("15:35", "%H:%M").time():
+        eligible = daily[pd.DatetimeIndex(daily.index).date < today]
+    if eligible.empty:
+        raise RuntimeError("No completed daily candle is available for the closing-price reference.")
+    row = eligible.iloc[-1]
+    ts = pd.Timestamp(eligible.index[-1])
+    return {
+        "date": ts.strftime("%Y-%m-%d"),
+        "close": round(float(row["Close"]), 2)
+    }
+
+
+def validate_intraday_freshness(intraday, now=None):
+    now = now or datetime.now(ZoneInfo("Asia/Kolkata"))
+    latest = pd.Timestamp(intraday.index[-1])
+    candle_end = latest + pd.Timedelta(minutes=5)
+    age = max(0.0, (now - candle_end.to_pydatetime()).total_seconds() / 60.0)
+    same_day_session = latest.date() == now.date() and now.weekday() < 5
+    market_open = datetime.strptime("09:15", "%H:%M").time() <= now.time() <= datetime.strptime("15:35", "%H:%M").time()
+    stale = bool(same_day_session and market_open and age > 20)
+    return {
+        "latest_candle_time_ist": latest.isoformat(),
+        "estimated_candle_end_ist": candle_end.isoformat(),
+        "age_minutes": round(age, 1),
+        "status": "stale" if stale else "passed",
+        "issues": ["Latest 5-minute candle is more than 20 minutes old during the NSE session."] if stale else []
+    }
+
+
 def features(df):
     x = pd.DataFrame(index=df.index)
     close = df["Close"].astype(float)
@@ -388,20 +473,33 @@ def main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="5m", auto_adjust=False, prepost=False)
     daily = yf.Ticker(TICKER).history(period="5y", interval="1d", auto_adjust=False)
-    intraday = intraday.dropna(subset=["Open","High","Low","Close"])
     intraday = filter_nse_session(intraday)
-    daily = daily.dropna(subset=["Open","High","Low","Close"])
+    intraday, intraday_validation = validate_ohlcv(intraday, "5-minute data")
+    daily, daily_validation = validate_ohlcv(daily, "Daily data")
+    # Exclude today's still-forming daily candle until after the exchange close buffer.
+    close_reference = latest_completed_daily_close(daily)
+    now_ist = datetime.now(ZoneInfo("Asia/Kolkata"))
+    intraday_freshness = validate_intraday_freshness(intraday, now_ist)
+    if intraday_freshness["status"] == "stale":
+        raise RuntimeError("Stale intraday data: " + " ".join(intraday_freshness["issues"]))
+    daily = daily[pd.DatetimeIndex(daily.index).date <= pd.Timestamp(close_reference["date"]).date()]
     if intraday.empty or daily.empty:
-        raise RuntimeError("Yahoo Finance returned no usable HDFCBANK.NS candles.")
+        raise RuntimeError("Yahoo Finance returned no usable completed HDFCBANK.NS candles.")
     next_session_forecast = forecast_next_session(intraday)
-    # Anchor next-session P/L comparison to the latest completed daily NSE close,
-    # not the last intraday candle (which may be stale or differ from the official close).
-    if next_session_forecast.get("status") == "experimental" and not daily.empty:
-        next_session_forecast["reference_close"] = round(float(daily["Close"].iloc[-1]), 2)
+    if next_session_forecast.get("status") == "experimental":
+        next_session_forecast["reference_close"] = close_reference["close"]
+        next_session_forecast["reference_close_date"] = close_reference["date"]
     payload = {
       "symbol":"HDFCBANK.NS","exchange":"NSE","currency":"INR",
       "provider":"Yahoo Finance via yfinance (unofficial; delayed/availability not guaranteed)",
       "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
+      "data_validation":{
+        "status":"warning" if intraday_validation["status"] == "warning" or daily_validation["status"] == "warning" else "passed",
+        "intraday":intraday_validation,"daily":daily_validation,
+        "intraday_freshness":intraday_freshness,
+        "completed_daily_close":close_reference,
+        "checks":["Required OHLCV columns","Finite positive OHLC prices","High/low consistency","Non-negative volume","Duplicate timestamp removal","Intraday freshness","Completed daily close reference"]
+      },
       "intraday_last":frame_to_records(intraday)[-240:],
       "daily_last":frame_to_records(daily)[-260:],
       "intraday_prediction":model_result(intraday,"next 5-minute candle"),
