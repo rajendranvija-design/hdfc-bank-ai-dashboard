@@ -311,7 +311,8 @@ def model_comparison(df, horizon):
     best_price=min(names,key=lambda n:out[n]["price_mae"])
     return {"status":"experimental","horizon":horizon,"validation":"Same five expanding TimeSeriesSplit folds for both models; no random shuffle; compared against majority-direction and zero-return price baselines.","feature_count":int(X.shape[1]),"models":out,"best_direction_model":best_dir,"best_price_model":best_price}
 
-\ndef main():
+
+def main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="5m", auto_adjust=False, prepost=False)
     daily = yf.Ticker(TICKER).history(period="5y", interval="1d", auto_adjust=False)
@@ -328,7 +329,9 @@ def model_comparison(df, horizon):
       "daily_last":frame_to_records(daily)[-260:],
       "intraday_prediction":model_result(intraday,"next 5-minute candle"),
       "next_session_5m_forecast":forecast_next_session(intraday),
-      "daily_prediction":model_result(daily,"next trading day"),\n      "intraday_model_comparison":model_comparison(intraday,"next 5-minute candle"),\n      "daily_model_comparison":model_comparison(daily,"next trading day"),
+      "daily_prediction":model_result(daily,"next trading day"),
+      "intraday_model_comparison":model_comparison(intraday,"next 5-minute candle"),
+      "daily_model_comparison":model_comparison(daily,"next trading day"),
       "intraday_price_test":price_prediction_result(intraday,"next 5-minute candle",240),
       "daily_price_test":price_prediction_result(daily,"next trading day",180),
       "data_limits":{"intraday_history":"Yahoo Finance intraday history is limited to the latest 60 days","schedule":"GitHub Actions scheduled runs are best-effort and may be delayed","note":"Not an official NSE real-time feed"}
