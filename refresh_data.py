@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yfinance as yf
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, balanced_accuracy_score
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.metrics import accuracy_score, balanced_accuracy_score, mean_absolute_error
 
 OUT = Path("data.json")
 TICKER = "HDFCBANK.NS"
@@ -78,6 +78,40 @@ def model_result(df, horizon):
     direction = "UP" if prob_up >= 0.55 else ("DOWN" if prob_up <= 0.45 else "NEUTRAL")
     return {"status":"experimental","horizon":horizon,"direction":direction,"probability_up_pct":round(prob_up*100,1),"reference_price":round(last,2),"estimated_low":round(last-band,2),"estimated_high":round(last+band,2),"test_samples":int(len(test)),"test_accuracy_pct":round(accuracy*100,1),"test_balanced_accuracy_pct":round(balanced*100,1),"accuracy_by_date":accuracy_by_date,"validation":"Chronological 80/20 holdout; one-step direction only; not a guarantee"}
 
+
+def price_prediction_result(df, horizon, limit):
+    if df is None or len(df) < 120:
+        return {"status":"insufficient_data","message":"Not enough candles for price backtesting."}
+    x = features(df)
+    target = df["Close"].shift(-1)
+    data = x.copy()
+    data["actual_next_close"] = target
+    data = data.dropna()
+    split = int(len(data) * 0.8)
+    train, test = data.iloc[:split], data.iloc[split:]
+    if len(test) < 20:
+        return {"status":"insufficient_data","message":"Not enough independent test observations."}
+    model = RandomForestRegressor(n_estimators=250, max_depth=6, min_samples_leaf=8, random_state=42, n_jobs=-1)
+    model.fit(train.drop(columns="actual_next_close"), train["actual_next_close"])
+    predicted = model.predict(test.drop(columns="actual_next_close"))
+    previous = df.loc[test.index, "Close"].astype(float).to_numpy()
+    actual = test["actual_next_close"].astype(float).to_numpy()
+    pred_dir = predicted > previous
+    actual_dir = actual > previous
+    rows = []
+    correct = 0
+    for idx, a, p, ok in zip(test.index, actual, predicted, pred_dir == actual_dir):
+        correct += int(ok)
+        ts = pd.Timestamp(df.index[df.index.get_loc(idx)+1])
+        if ts.tzinfo is None: ts = ts.tz_localize("Asia/Kolkata")
+        else: ts = ts.tz_convert("Asia/Kolkata")
+        rows.append({"time":ts.isoformat(),"actual_close":round(float(a),2),"predicted_close":round(float(p),2),"direction_correct":bool(ok),"running_accuracy_pct":round(correct/len(rows + [1])*100,1)})
+    model.fit(data.drop(columns="actual_next_close"), data["actual_next_close"])
+    latest_x = x.dropna().tail(1)
+    next_close = float(model.predict(latest_x)[0])
+    last_close = float(df["Close"].iloc[-1])
+    return {"status":"experimental","horizon":horizon,"predicted_next_close":round(next_close,2),"reference_close":round(last_close,2),"test_samples":len(test),"direction_accuracy_pct":round(float((pred_dir == actual_dir).mean()*100),1),"mae":round(float(mean_absolute_error(actual,predicted)),2),"series":rows[-limit:],"validation":"Chronological 80/20 holdout; next-close regression; direction accuracy is based on predicted versus actual movement"}
+
 def main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="15m", auto_adjust=False, prepost=False)
@@ -94,6 +128,8 @@ def main():
       "daily_last":frame_to_records(daily)[-260:],
       "intraday_prediction":model_result(intraday,"next 15-minute candle"),
       "daily_prediction":model_result(daily,"next trading day"),
+      "intraday_price_test":price_prediction_result(intraday,"next 15-minute candle",240),
+      "daily_price_test":price_prediction_result(daily,"next trading day",180),
       "data_limits":{"intraday_history":"Yahoo Finance intraday history is limited to the latest 60 days","schedule":"GitHub Actions scheduled runs are best-effort and may be delayed","note":"Not an official NSE real-time feed"}
     }
     OUT.write_text(json.dumps(payload, separators=(",",":"), allow_nan=False), encoding="utf-8")
