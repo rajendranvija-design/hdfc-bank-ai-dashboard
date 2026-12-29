@@ -157,6 +157,63 @@ def filter_nse_session(df):
     out.index = idx
     return out.between_time("09:15", "16:00", inclusive="both")
 
+
+def forecast_next_session(df):
+    """Recursive experimental close-price path for the next NSE weekday session."""
+    if df is None or len(df) < 160:
+        return {"status":"insufficient_data","message":"At least 160 five-minute candles are required."}
+    x = features(df)
+    close = df["Close"].astype(float)
+    target_return = close.shift(-1) / close - 1.0
+    train = x.copy()
+    train["target_return"] = target_return
+    train = train.dropna()
+    if len(train) < 160:
+        return {"status":"insufficient_data","message":"Not enough clean observations to build the session forecast."}
+    X, y = train.drop(columns="target_return"), train["target_return"]
+    model = RandomForestRegressor(n_estimators=250, max_depth=5, min_samples_leaf=12,
+                                  random_state=42, n_jobs=-1)
+    model.fit(X, y)
+    # Next weekday after the last available candle. Exchange holidays can move the session.
+    last_ts = pd.Timestamp(df.index[-1])
+    session_day = (last_ts.tz_convert("Asia/Kolkata").date() if last_ts.tzinfo else last_ts.date())
+    session_day = pd.Timestamp(session_day) + pd.offsets.BDay(1)
+    session_date = session_day.strftime("%Y-%m-%d")
+    extended = df.copy()
+    recent_ranges = ((df["High"] - df["Low"]) / df["Close"].replace(0, np.nan)).tail(60)
+    typical_range = float(recent_ranges.median()) if recent_ranges.notna().any() else 0.002
+    typical_range = max(typical_range, 0.0005)
+    volume_by_time = df.groupby(df.index.strftime("%H:%M"))["Volume"].median()
+    fallback_volume = float(df["Volume"].tail(60).median())
+    rows = []
+    prev_close = float(close.iloc[-1])
+    for i in range(75):  # 09:15 through 15:25, 5-minute intervals
+        minute = 9*60 + 15 + i*5
+        hh, mm = divmod(minute, 60)
+        ts = pd.Timestamp(f"{session_date} {hh:02d}:{mm:02d}", tz="Asia/Kolkata")
+        current_features = features(extended).dropna().tail(1)
+        if current_features.empty:
+            return {"status":"insufficient_data","message":"Could not calculate recursive forecast features."}
+        predicted_return = float(model.predict(current_features[X.columns])[0])
+        # Keep extreme recursive steps from exploding; this is a stability guard, not a confidence interval.
+        predicted_return = float(np.clip(predicted_return, -0.025, 0.025))
+        predicted_close = max(0.01, prev_close * (1.0 + predicted_return))
+        half_range = max(prev_close * typical_range * 0.5, 0.05)
+        slot = f"{hh:02d}:{mm:02d}"
+        slot_volume = float(volume_by_time.get(slot, fallback_volume))
+        rows.append({"time":ts.isoformat(),"predicted_close":round(predicted_close,2),
+                     "estimated_low":round(min(prev_close,predicted_close)-half_range,2),
+                     "estimated_high":round(max(prev_close,predicted_close)+half_range,2)})
+        synthetic = pd.DataFrame([{"Open":prev_close,"High":max(prev_close,predicted_close)+half_range,
+                                   "Low":min(prev_close,predicted_close)-half_range,
+                                   "Close":predicted_close,"Volume":slot_volume}], index=[ts])
+        extended = pd.concat([extended, synthetic])
+        prev_close = predicted_close
+    return {"status":"experimental","session_date":session_date,"interval_minutes":5,
+            "forecast_candles":len(rows),"reference_close":round(float(close.iloc[-1]),2),
+            "series":rows,"method":"Recursive RandomForest return forecast; future candles are model-generated",
+            "calendar_note":"Next weekday estimate; NSE holidays may shift the actual next session."}
+
 def main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="5m", auto_adjust=False, prepost=False)
@@ -173,13 +230,14 @@ def main():
       "intraday_last":frame_to_records(intraday)[-240:],
       "daily_last":frame_to_records(daily)[-260:],
       "intraday_prediction":model_result(intraday,"next 5-minute candle"),
+      "next_session_5m_forecast":forecast_next_session(intraday),
       "daily_prediction":model_result(daily,"next trading day"),
       "intraday_price_test":price_prediction_result(intraday,"next 5-minute candle",240),
       "daily_price_test":price_prediction_result(daily,"next trading day",180),
       "data_limits":{"intraday_history":"Yahoo Finance intraday history is limited to the latest 60 days","schedule":"GitHub Actions scheduled runs are best-effort and may be delayed","note":"Not an official NSE real-time feed"}
     }
     OUT.write_text(json.dumps(payload, separators=(",",":"), allow_nan=False), encoding="utf-8")
-    print("Saved", len(payload["intraday_last"]), "15-minute candles and", len(payload["daily_last"]), "daily candles.")
+    print("Saved", len(payload["intraday_last"]), "5-minute candles and", len(payload["daily_last"]), "daily candles.")
 
 if __name__ == "__main__":
     main()
