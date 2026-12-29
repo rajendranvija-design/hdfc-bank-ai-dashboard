@@ -112,11 +112,24 @@ def price_prediction_result(df, horizon, limit):
     last_close = float(df["Close"].iloc[-1])
     return {"status":"experimental","horizon":horizon,"predicted_next_close":round(next_close,2),"reference_close":round(last_close,2),"test_samples":len(test),"direction_accuracy_pct":round(float((pred_dir == actual_dir).mean()*100),1),"mae":round(float(mean_absolute_error(actual,predicted)),2),"series":rows[-limit:],"validation":"Chronological 80/20 holdout; next-close regression; direction accuracy is based on predicted versus actual movement"}
 
+def filter_nse_session(df):
+    if df is None or df.empty:
+        return df
+    idx = pd.DatetimeIndex(df.index)
+    if idx.tz is None:
+        idx = idx.tz_localize("Asia/Kolkata")
+    else:
+        idx = idx.tz_convert("Asia/Kolkata")
+    out = df.copy()
+    out.index = idx
+    return out.between_time("09:15", "16:00", inclusive="both")
+
 def main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="15m", auto_adjust=False, prepost=False)
     daily = yf.Ticker(TICKER).history(period="5y", interval="1d", auto_adjust=False)
     intraday = intraday.dropna(subset=["Open","High","Low","Close"])
+    intraday = filter_nse_session(intraday)
     daily = daily.dropna(subset=["Open","High","Low","Close"])
     if intraday.empty or daily.empty:
         raise RuntimeError("Yahoo Finance returned no usable HDFCBANK.NS candles.")
