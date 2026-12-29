@@ -393,6 +393,11 @@ def main():
     daily = daily.dropna(subset=["Open","High","Low","Close"])
     if intraday.empty or daily.empty:
         raise RuntimeError("Yahoo Finance returned no usable HDFCBANK.NS candles.")
+    next_session_forecast = forecast_next_session(intraday)
+    # Anchor next-session P/L comparison to the latest completed daily NSE close,
+    # not the last intraday candle (which may be stale or differ from the official close).
+    if next_session_forecast.get("status") == "experimental" and not daily.empty:
+        next_session_forecast["reference_close"] = round(float(daily["Close"].iloc[-1]), 2)
     payload = {
       "symbol":"HDFCBANK.NS","exchange":"NSE","currency":"INR",
       "provider":"Yahoo Finance via yfinance (unofficial; delayed/availability not guaranteed)",
@@ -400,7 +405,7 @@ def main():
       "intraday_last":frame_to_records(intraday)[-240:],
       "daily_last":frame_to_records(daily)[-260:],
       "intraday_prediction":model_result(intraday,"next 5-minute candle"),
-      "next_session_5m_forecast":forecast_next_session(intraday),
+      "next_session_5m_forecast":next_session_forecast,
       "daily_prediction":model_result(daily,"next trading day"),
       "market_context":market_news_and_reasons(daily,intraday),
       "intraday_model_comparison":model_comparison(intraday,"next 5-minute candle"),
