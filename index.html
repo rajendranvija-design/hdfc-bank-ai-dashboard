@@ -1,61 +1,24 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HDFC Bank AI Market Dashboard</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HDFC Bank AI Market Dashboard</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#141d33;--muted:#9aa8c4;--line:#263451;--accent:#70b7ff;--green:#35c98a;--amber:#f2bd5b}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1020,#111b30);color:#edf3ff;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:1120px;margin:auto;padding:32px 20px 60px}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
-h1{font-size:clamp(26px,4vw,38px);margin:0}.sub,.muted{color:var(--muted)}.pill{border:1px solid #785c27;color:var(--amber);padding:6px 11px;border-radius:30px;font-size:12px}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}.panel{background:#141d33;border:1px solid var(--line);border-radius:16px;padding:18px}.label{color:var(--muted);font-size:13px}.value{font-size:25px;font-weight:700;margin-top:6px}.section{margin-top:20px}.section h2{font-size:19px;margin:0 0 12px}.notice{border-left:3px solid var(--amber);padding:12px 14px;background:#211e19;border-radius:8px;color:#f4dfb8}
-table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500;font-size:13px}
-.tag{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:3px 8px;color:var(--muted);font-size:12px}
-footer{margin-top:30px;color:var(--muted);font-size:12px}
-@media(max-width:700px){.grid{grid-template-columns:1fr}.panel{padding:15px}}
-</style></head>
-<body><main>
-<div class="top"><div><h1>HDFC Bank AI Dashboard</h1><div class="sub">NSE: HDFCBANK · Intraday and daily research</div></div><span class="pill">DATA FEED NOT CONNECTED</span></div>
-<div class="grid">
-<div class="panel"><div class="label">15-minute outlook</div><div class="value">Awaiting data</div><div class="muted">No live signal generated</div></div>
-<div class="panel"><div class="label">Next trading day</div><div class="value">Awaiting data</div><div class="muted">No forecast generated</div></div>
-<div class="panel"><div class="label">Model validation</div><div class="value">Not evaluated</div><div class="muted">Accuracy requires historical out-of-sample tests</div></div>
-</div>
-<div class="section panel"><h2>Prediction log</h2><div class="notice">Predictions are intentionally disabled until a verifiable market-data feed and historical validation pipeline are connected. This dashboard will not display fabricated prices, signals, or accuracy figures.</div><p class="muted">Planned fields: timestamp, horizon, predicted direction, expected price range, actual outcome, and model error.</p></div>
-<div class="section panel"><h2>Coverage</h2><table><thead><tr><th>Instrument</th><th>Horizon</th><th>Status</th></tr></thead><tbody><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>15-minute</td><td><span class="tag">Feed pending</span></td></tr><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>Next trading day</td><td><span class="tag">Feed pending</span></td></tr></tbody></table></div>
-<footer>Research tool only. Not investment advice or an instruction to trade. Market predictions are estimates, never guarantees. Free hosting does not guarantee free or reliable market data.</footer>
-</main>
-<script>
+:root{color-scheme:dark;--muted:#9aa8c4;--line:#263451}*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1020,#111b30);color:#edf3ff;font:15px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:30px 20px 60px}.top,.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:clamp(26px,4vw,38px);margin:0}.sub,.muted,.note{color:var(--muted)}.pill,.tag{border:1px solid #785c27;color:#f2bd5b;padding:5px 10px;border-radius:20px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}.panel{background:#141d33;border:1px solid var(--line);border-radius:16px;padding:18px}.label{color:var(--muted);font-size:13px}.value,.metric{font-size:23px;font-weight:700;margin-top:6px}.section{margin-top:20px}.section h2{font-size:19px;margin:0 0 12px}.controls{justify-content:flex-start;margin:8px 0 18px}.controls input{background:#0b1020;color:#edf3ff;border:1px solid #405273;border-radius:8px;padding:9px;font:inherit}.chart{width:100%;height:auto;display:block}.note{font-size:13px;margin-top:8px}.notice{border-left:3px solid #f2bd5b;padding:12px;background:#211e19;border-radius:8px;color:#f4dfb8;margin-top:14px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:13px}footer{margin-top:28px;color:var(--muted);font-size:12px}@media(max-width:700px){.grid{grid-template-columns:1fr}.panel{padding:15px}}
+</style></head><body><main>
+<div class="top"><div><h1>HDFC Bank AI Dashboard</h1><div class="sub">NSE: HDFCBANK · Intraday and daily research</div></div><span class="pill">WAITING FOR DATA</span></div>
+<div class="grid"><div class="panel"><div class="label">15-minute outlook</div><div class="value">Awaiting data</div><div class="muted">No forecast yet</div></div><div class="panel"><div class="label">Next trading day</div><div class="value">Awaiting data</div><div class="muted">No forecast yet</div></div><div class="panel"><div class="label">Model validation</div><div class="value">Not evaluated</div><div class="muted">Chronological holdout test</div></div></div>
+<div class="section panel"><h2>Historical accuracy</h2><div class="controls"><label for="datePick">Select date:</label><input id="datePick" type="date"><span class="muted">Both charts are filtered to the selected date.</span></div>
+<div class="grid"><div class="panel"><div class="label">15-minute · selected date</div><div id="intraMetric" class="metric">—</div><div id="intraMeta" class="note">Waiting for test history</div></div><div class="panel"><div class="label">Day-wise · selected date</div><div id="dailyMetric" class="metric">—</div><div id="dailyMeta" class="note">Waiting for test history</div></div></div>
+<div class="section"><h2>15-minute accuracy by date</h2><svg id="intraChart" class="chart" viewBox="0 0 800 230" role="img" aria-label="15-minute accuracy chart"></svg><div class="note">Percentage of correct next-15-minute direction predictions, grouped by test date.</div></div>
+<div class="section"><h2>Day-wise accuracy by date</h2><svg id="dailyChart" class="chart" viewBox="0 0 800 230" role="img" aria-label="Daily accuracy chart"></svg><div class="note">Percentage of correct next-trading-day direction predictions, grouped by test date.</div></div>
+<div class="notice">These charts show historical chronological holdout test results, not a record of live forecasts. Dates without test samples show no result.</div></div>
+<div class="section panel"><h2>Data coverage</h2><table><thead><tr><th>Instrument</th><th>Horizon</th><th>Status</th></tr></thead><tbody><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>15-minute</td><td>Waiting</td></tr><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>Next trading day</td><td>Waiting</td></tr></tbody></table><div id="lastCandles" class="note"></div></div>
+<footer>Research tool only; not investment advice or an instruction to trade. Predictions are estimates, never guarantees. Yahoo Finance via yfinance is unofficial and may be delayed or unavailable.</footer>
+</main><script>
 (async function(){
- const status=document.querySelector('.pill');
- const cards=document.querySelectorAll('.grid .panel');
- const fmt=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
- try{
-  const res=await fetch('./data.json?ts='+Date.now(),{cache:'no-store'});
-  if(!res.ok) throw new Error('Data file is not published yet');
-  const d=await res.json();
-  const ist=d.updated_ist?new Date(d.updated_ist).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'Not available';
-  status.textContent='DATA UPDATED · '+ist+' IST';
-  status.style.borderColor='#245c47';status.style.color='#70e0ad';
-  const ip=d.intraday_prediction||{}, dp=d.daily_prediction||{};
-  function render(card,p){
-   const v=card.querySelector('.value'), m=card.querySelector('.muted');
-   if(p.status==='experimental'){
-    v.textContent=p.direction+' · '+p.probability_up_pct+'% up probability';
-    m.textContent='Reference ₹'+fmt(p.reference_price)+' · estimated range ₹'+fmt(p.estimated_low)+'–₹'+fmt(p.estimated_high)+' · holdout accuracy '+p.test_accuracy_pct+'% ('+p.test_samples+' samples)';
-   } else {v.textContent='Awaiting validated data';m.textContent=p.message||'No forecast generated';}
-  }
-  render(cards[0],ip);render(cards[1],dp);
-  cards[2].querySelector('.value').textContent=(ip.status==='experimental'&&dp.status==='experimental')?'Experimental':'Not evaluated';
-  cards[2].querySelector('.muted').textContent='Chronological holdout test only; not proof of future performance';
-  const panel=document.querySelector('.section.panel');
-  panel.querySelector('.notice').textContent='Data source: '+d.provider+'. Updated '+ist+' IST. Yahoo Finance is unofficial; timestamps and availability may be delayed.';
-  const table=document.querySelector('tbody');
-  table.innerHTML='<tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>15-minute candles</td><td><span class="tag">'+d.intraday_last.length+' candles loaded</span></td></tr><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>Daily candles</td><td><span class="tag">'+d.daily_last.length+' candles loaded</span></td></tr>';
-  const log=document.createElement('div');log.className='muted';log.style.marginTop='12px';
-  log.textContent='Latest 15-minute candle: '+(d.intraday_last.at(-1)?.time||'not available')+' · Latest daily candle: '+(d.daily_last.at(-1)?.time||'not available');
-  panel.appendChild(log);
- }catch(e){status.textContent='WAITING FOR FIRST DATA REFRESH';}
+const status=document.querySelector('.pill'),cards=document.querySelectorAll('.grid')[0].querySelectorAll('.panel');
+const fmt=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+function pred(card,p){if(p.status==='experimental'){card.querySelector('.value').textContent=p.direction+' · '+p.probability_up_pct+'% up probability';card.querySelector('.muted').textContent='Reference ₹'+fmt(p.reference_price)+' · range ₹'+fmt(p.estimated_low)+'–₹'+fmt(p.estimated_high)+' · holdout accuracy '+p.test_accuracy_pct+'% ('+p.test_samples+' samples)';}else{card.querySelector('.value').textContent='Awaiting validated data';card.querySelector('.muted').textContent=p.message||'No forecast';}}
+function chart(id,rows,date){const svg=document.getElementById(id),data=(rows||[]).filter(x=>x.date<=date).slice(-30);if(!data.length){svg.innerHTML='<text x="400" y="115" text-anchor="middle" fill="#9aa8c4">No test samples for selected date range</text>';return;}const L=48,R=780,T=18,B=180,H=B-T,W=R-L;let s='';[0,50,100].forEach(v=>{let y=B-v/100*H;s+='<line x1="'+L+'" y1="'+y+'" x2="'+R+'" y2="'+y+'" stroke="#263451"/><text x="38" y="'+(y+4)+'" text-anchor="end" fill="#9aa8c4" font-size="11">'+v+'%</text>';});const pts=data.map((d,i)=>[L+(data.length===1?W/2:i*W/(data.length-1)),B-Math.max(0,Math.min(100,d.accuracy_pct))/100*H]);s+='<polyline fill="none" stroke="#70b7ff" stroke-width="3" points="'+pts.map(p=>p.join(',')).join(' ')+'"/>';pts.forEach((p,i)=>{s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#35c98a"><title>'+data[i].date+': '+data[i].accuracy_pct+'%, '+data[i].samples+' samples</title></circle>';});s+='<text x="'+L+'" y="211" fill="#9aa8c4" font-size="11">'+data[0].date+'</text><text x="'+R+'" y="211" text-anchor="end" fill="#9aa8c4" font-size="11">'+data[data.length-1].date+'</text>';svg.innerHTML=s;}
+function metric(prefix,rows,date){const row=(rows||[]).find(x=>x.date===date);document.getElementById(prefix+'Metric').textContent=row?row.accuracy_pct+'%':'No test data';document.getElementById(prefix+'Meta').textContent=row?row.samples+' out-of-sample predictions tested on '+date:'No holdout samples for '+date;}
+try{const res=await fetch('./data.json?ts='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error('data missing');const d=await res.json(),ip=d.intraday_prediction||{},dp=d.daily_prediction||{},stamp=d.updated_ist?new Date(d.updated_ist).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'Not available';status.textContent='DATA UPDATED · '+stamp+' IST';status.style.borderColor='#245c47';status.style.color='#70e0ad';pred(cards[0],ip);pred(cards[1],dp);cards[2].querySelector('.value').textContent=ip.status==='experimental'&&dp.status==='experimental'?'Experimental':'Not evaluated';cards[2].querySelector('.muted').textContent='Chronological 80/20 holdout; not guaranteed future performance';const intra=ip.accuracy_by_date||[],daily=dp.accuracy_by_date||[],dates=[...intra,...daily].map(x=>x.date).sort(),picker=document.getElementById('datePick');if(dates.length){picker.min=dates[0];picker.max=dates[dates.length-1];picker.value=dates[dates.length-1];}function update(){let date=picker.value||dates[dates.length-1];metric('intra',intra,date);metric('daily',daily,date);chart('intraChart',intra,date);chart('dailyChart',daily,date);}picker.addEventListener('change',update);update();document.querySelector('tbody').innerHTML='<tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>15-minute candles</td><td><span class="tag">'+d.intraday_last.length+' loaded</span></td></tr><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>Daily candles</td><td><span class="tag">'+d.daily_last.length+' loaded</span></td></tr>';document.getElementById('lastCandles').textContent='Latest 15-minute candle: '+(d.intraday_last.at(-1)?.time||'not available')+' · Latest daily candle: '+(d.daily_last.at(-1)?.time||'not available')+' · '+d.provider+' · Updated '+stamp+' IST';}catch(e){status.textContent='WAITING FOR FIRST DATA REFRESH';}
 })();
-</script>
-</body></html>
+</script></body></html>
