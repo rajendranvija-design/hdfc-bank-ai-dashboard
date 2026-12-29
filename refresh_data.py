@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.metrics import accuracy_score, balanced_accuracy_score, mean_absolute_error
+from sklearn.metrics import accuracy_score, balanced_accuracy_score, mean_absolute_error, precision_score, recall_score, f1_score, mean_squared_error
+from xgboost import XGBClassifier, XGBRegressor
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.dummy import DummyClassifier
 
@@ -43,6 +44,23 @@ def features(df):
     x["vol_mean_ratio"] = vol / vol.rolling(10).mean()
     x["ma_gap"] = close / close.rolling(10).mean() - 1
     x["std10"] = close.pct_change().rolling(10).std()
+    delta = close.diff()
+    gain = delta.clip(lower=0).rolling(14).mean()
+    loss = -delta.clip(upper=0).rolling(14).mean()
+    rs = gain / loss.replace(0, np.nan)
+    x["rsi14"] = 100 - (100 / (1 + rs))
+    ema12, ema26 = close.ewm(span=12, adjust=False).mean(), close.ewm(span=26, adjust=False).mean()
+    x["macd"] = (ema12 - ema26) / close
+    x["macd_signal"] = (ema12 - ema26).ewm(span=9, adjust=False).mean() / close
+    for n in [5, 20]:
+        x[f"ema_gap{n}"] = close / close.ewm(span=n, adjust=False).mean() - 1
+    sma20 = close.rolling(20).mean()
+    std20 = close.rolling(20).std()
+    x["bb_position"] = (close - (sma20 - 2*std20)) / (4*std20).replace(0, np.nan)
+    x["bb_width"] = (4*std20) / sma20.replace(0, np.nan)
+    tr = pd.concat([(df["High"]-df["Low"]), (df["High"]-close.shift()).abs(), (df["Low"]-close.shift()).abs()], axis=1).max(axis=1)
+    x["atr14_pct"] = tr.rolling(14).mean() / close
+    x["obv_change"] = (np.sign(close.diff()).fillna(0) * vol).rolling(10).sum() / vol.rolling(10).sum()
     return x.replace([np.inf,-np.inf], np.nan)
 
 def model_result(df, horizon):
@@ -216,7 +234,84 @@ def forecast_next_session(df):
             "series":rows,"method":"Recursive RandomForest return forecast; each timestamp is the 5-minute candle close; future candles are model-generated",
             "calendar_note":"Next weekday estimate; NSE holidays may shift the actual next session."}
 
-def main():
+
+def model_comparison(df, horizon):
+    """Paired expanding-window out-of-sample comparison: Random Forest vs XGBoost."""
+    if df is None or len(df) < 220:
+        return {"status":"insufficient_data","message":"At least 220 candles are required for model comparison."}
+    x = features(df)
+    close = df["Close"].astype(float)
+    nxt = close.shift(-1)
+    frame = x.copy()
+    frame["direction"] = (nxt > close).where(nxt.notna())
+    frame["target_return"] = (nxt / close - 1).where(nxt.notna())
+    frame = frame.replace([np.inf,-np.inf],np.nan).dropna()
+    if len(frame) < 220:
+        return {"status":"insufficient_data","message":"Not enough clean rows for paired walk-forward testing."}
+    X=frame.drop(columns=["direction","target_return"])
+    yd=frame["direction"].astype(int); yr=frame["target_return"].astype(float)
+    split=TimeSeriesSplit(n_splits=5)
+    names=["Random Forest","XGBoost"]
+    cls={n:{"actual":[],"pred":[]} for n in names}
+    reg={n:{"actual":[],"pred":[]} for n in names}
+    baseline_dir=[]; baseline_ret=[]
+    for tr,te in split.split(X):
+        xt,xv=X.iloc[tr],X.iloc[te]; ytr=yd.iloc[tr]; yv=yd.iloc[te]
+        yrt=yr.iloc[tr]; yrv=yr.iloc[te]
+        dc=DummyClassifier(strategy="prior").fit(xt,ytr)
+        baseline_dir.extend(dc.predict(xv).astype(int).tolist())
+        baseline_ret.extend(np.zeros(len(te)).tolist())
+        models_c=[
+          RandomForestClassifier(n_estimators=180,max_depth=5,min_samples_leaf=12,class_weight="balanced",random_state=42,n_jobs=2),
+          XGBClassifier(n_estimators=180,max_depth=3,learning_rate=0.035,subsample=0.85,colsample_bytree=0.85,
+                        reg_lambda=3,min_child_weight=8,objective="binary:logistic",eval_metric="logloss",
+                        random_state=42,n_jobs=2,tree_method="hist")
+        ]
+        models_r=[
+          RandomForestRegressor(n_estimators=180,max_depth=5,min_samples_leaf=12,random_state=42,n_jobs=2),
+          XGBRegressor(n_estimators=180,max_depth=3,learning_rate=0.035,subsample=0.85,colsample_bytree=0.85,
+                       reg_lambda=3,min_child_weight=8,objective="reg:squarederror",random_state=42,n_jobs=2,tree_method="hist")
+        ]
+        for name,mc,mr in zip(names,models_c,models_r):
+            mc.fit(xt,ytr); mp=mc.predict(xv).astype(int)
+            mr.fit(xt,yrt); rp=mr.predict(xv)
+            cls[name]["actual"].extend(yv.astype(int).tolist()); cls[name]["pred"].extend(mp.tolist())
+            reg[name]["actual"].extend(yrv.astype(float).tolist()); reg[name]["pred"].extend(rp.astype(float).tolist())
+    out={}
+    for name in names:
+        a=np.array(cls[name]["actual"]); p=np.array(cls[name]["pred"])
+        ya=np.array(reg[name]["actual"]); yp=np.array(reg[name]["pred"])
+        prices=close.loc[frame.index].to_numpy()[-len(ya):]
+        # Regression errors are expressed in rupees after converting predicted returns to prices.
+        actual_price=prices*(1+ya); pred_price=prices*(1+yp)
+        out[name]={
+          "direction_accuracy_pct":round(accuracy_score(a,p)*100,2),
+          "balanced_accuracy_pct":round(balanced_accuracy_score(a,p)*100,2),
+          "precision_up_pct":round(precision_score(a,p,zero_division=0)*100,2),
+          "recall_up_pct":round(recall_score(a,p,zero_division=0)*100,2),
+          "f1_up_pct":round(f1_score(a,p,zero_division=0)*100,2),
+          "price_mae":round(float(mean_absolute_error(actual_price,pred_price)),3),
+          "price_rmse":round(float(mean_squared_error(actual_price,pred_price)**0.5),3),
+          "samples":int(len(a))}
+    a=np.array(cls[names[0]]["actual"]); bp=np.array(baseline_dir)
+    ya=np.array(reg[names[0]]["actual"])
+    price_base=close.loc[frame.index].to_numpy()[-len(ya):]
+    actual_price=price_base*(1+ya)
+    baseline_price=price_base
+    out["Baselines"]={
+      "direction_accuracy_pct":round(accuracy_score(a,bp)*100,2),
+      "balanced_accuracy_pct":round(balanced_accuracy_score(a,bp)*100,2),
+      "precision_up_pct":round(precision_score(a,bp,zero_division=0)*100,2),
+      "recall_up_pct":round(recall_score(a,bp,zero_division=0)*100,2),
+      "f1_up_pct":round(f1_score(a,bp,zero_division=0)*100,2),
+      "price_mae":round(float(mean_absolute_error(actual_price,baseline_price)),3),
+      "price_rmse":round(float(mean_squared_error(actual_price,baseline_price)**0.5),3),
+      "samples":int(len(a))}
+    best_dir=max(names,key=lambda n:out[n]["balanced_accuracy_pct"])
+    best_price=min(names,key=lambda n:out[n]["price_mae"])
+    return {"status":"experimental","horizon":horizon,"validation":"Same five expanding TimeSeriesSplit folds for both models; no random shuffle; compared against majority-direction and zero-return price baselines.","feature_count":int(X.shape[1]),"models":out,"best_direction_model":best_dir,"best_price_model":best_price}
+
+\ndef main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="5m", auto_adjust=False, prepost=False)
     daily = yf.Ticker(TICKER).history(period="5y", interval="1d", auto_adjust=False)
@@ -233,7 +328,7 @@ def main():
       "daily_last":frame_to_records(daily)[-260:],
       "intraday_prediction":model_result(intraday,"next 5-minute candle"),
       "next_session_5m_forecast":forecast_next_session(intraday),
-      "daily_prediction":model_result(daily,"next trading day"),
+      "daily_prediction":model_result(daily,"next trading day"),\n      "intraday_model_comparison":model_comparison(intraday,"next 5-minute candle"),\n      "daily_model_comparison":model_comparison(daily,"next trading day"),
       "intraday_price_test":price_prediction_result(intraday,"next 5-minute candle",240),
       "daily_price_test":price_prediction_result(daily,"next trading day",180),
       "data_limits":{"intraday_history":"Yahoo Finance intraday history is limited to the latest 60 days","schedule":"GitHub Actions scheduled runs are best-effort and may be delayed","note":"Not an official NSE real-time feed"}
