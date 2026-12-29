@@ -183,7 +183,11 @@ def model_result(df, horizon):
         return {"status":"insufficient_data","message":"At least 160 candles are required for walk-forward validation."}
     x = features(df)
     next_close = df["Close"].shift(-1)
-    y = (next_close > df["Close"]).where(next_close.notna())
+    valid_next = next_close.notna()
+    if "5-minute" in horizon:
+        delta_minutes = pd.Series(df.index, index=df.index).shift(-1).sub(pd.Series(df.index, index=df.index)).dt.total_seconds().div(60)
+        valid_next &= delta_minutes.eq(5)
+    y = (next_close > df["Close"]).where(valid_next)
     data = x.copy()
     data["target"] = y
     data = data.dropna()
@@ -238,6 +242,11 @@ def price_prediction_result(df, horizon, limit):
     x = features(df)
     previous_close = df["Close"].astype(float)
     target_return = df["Close"].shift(-1).astype(float) / previous_close - 1.0
+    valid_next = target_return.notna()
+    if "5-minute" in horizon:
+        delta_minutes = pd.Series(df.index, index=df.index).shift(-1).sub(pd.Series(df.index, index=df.index)).dt.total_seconds().div(60)
+        valid_next &= delta_minutes.eq(5)
+    target_return = target_return.where(valid_next)
     data = x.copy()
     data["target_return"] = target_return
     data = data.dropna()
@@ -485,7 +494,21 @@ def market_news_and_reasons(stock_daily, stock_intraday):
                 impact="positive" if p>n else "negative" if n>p else "neutral"
                 headlines.append({"title":title,"source":str(e.get("source",{}).get("title","News source")),"published":str(e.get("published","")),"link":str(e.get("link","")),"impact":impact})
         except Exception: pass
-    headlines=headlines[:20]
+    # Exclude undated and stale headlines; keep only the last 7 days and newest first.
+    from email.utils import parsedate_to_datetime
+    fresh_headlines=[]
+    now_utc=datetime.now(timezone.utc)
+    for item in headlines:
+        try:
+            published=parsedate_to_datetime(item.get("published",""))
+            if published.tzinfo is None: published=published.replace(tzinfo=timezone.utc)
+            age=(now_utc-published.astimezone(timezone.utc)).total_seconds()
+            if 0 <= age <= 7*24*60*60:
+                item["age_hours"]=round(age/3600,1)
+                fresh_headlines.append(item)
+        except Exception:
+            continue
+    headlines=sorted(fresh_headlines,key=lambda x:x.get("age_hours",9999))[:12]
     p=sum(x["impact"]=="positive" for x in headlines); n=sum(x["impact"]=="negative" for x in headlines)
     add("Recent news","positive" if p>n else "negative" if n>p else "neutral",
         f"{len(headlines)} recent headlines collected; {p} matched positive keywords and {n} matched negative keywords. Read the headlines before drawing a conclusion.",len(headlines))
@@ -494,7 +517,7 @@ def market_news_and_reasons(stock_daily, stock_intraday):
       "overall_tone":"positive" if pos>neg else "negative" if neg>pos else "mixed",
       "plain_summary":f"{pos} factors support a rise, {neg} point to pressure, and {len(factors)-pos-neg} are neutral or unavailable.",
       "factors":factors,"news":headlines,
-      "limitations":"Market feeds may be delayed. News tone uses simple headline keywords, not verified AI interpretation. RSS search is not a complete historical news archive or guaranteed real-time feed."}
+      "limitations":"Market feeds may be delayed. Only dated headlines from the last 7 days are shown. News tone uses simple headline keywords, not verified AI interpretation. RSS search is not a complete historical news archive or guaranteed real-time feed."}
 
 
 def main():
@@ -544,6 +567,29 @@ def main():
     if next_session_forecast.get("status") == "experimental":
         next_session_forecast["reference_close"] = close_reference["close"]
         next_session_forecast["reference_close_date"] = close_reference["date"]
+    intraday_models = model_comparison(intraday,"next 5-minute candle")
+    daily_models = model_comparison(daily,"next trading day")
+    intraday_prediction = model_result(intraday,"next 5-minute candle")
+    daily_prediction = model_result(daily,"next trading day")
+    intraday_price_test = price_prediction_result(intraday,"next 5-minute candle",240)
+    daily_price_test = price_prediction_result(daily,"next trading day",180)
+    def apply_prediction_gate(prediction, comparison):
+        if prediction.get("status") != "experimental" or comparison.get("status") != "experimental":
+            return prediction
+        baseline = comparison.get("models",{}).get("Baselines",{})
+        candidates = [v for k,v in comparison.get("models",{}).items() if k != "Baselines"]
+        if not baseline or not candidates:
+            prediction.update({"status":"not_validated","direction":"NO RELIABLE EDGE","message":"Model comparison is unavailable; directional signal suppressed."})
+            return prediction
+        best = max(candidates,key=lambda v:v.get("balanced_accuracy_pct",-1))
+        edge = best.get("balanced_accuracy_pct",0)-baseline.get("balanced_accuracy_pct",0)
+        if best.get("samples",0) < 200 or edge < 2.0:
+            prediction.update({"status":"not_validated","direction":"NO RELIABLE EDGE","message":f"Out-of-sample balanced-accuracy improvement over baseline is only {edge:.2f} percentage points; directional signal suppressed.","validation_gate":{"best_model_balanced_accuracy_pct":best.get("balanced_accuracy_pct"),"baseline_balanced_accuracy_pct":baseline.get("balanced_accuracy_pct"),"improvement_percentage_points":round(edge,2),"minimum_samples":200,"minimum_edge_percentage_points":2.0}})
+        else:
+            prediction["validation_gate"]={"status":"passed","improvement_percentage_points":round(edge,2),"samples":best.get("samples")}
+        return prediction
+    intraday_prediction=apply_prediction_gate(intraday_prediction,intraday_models)
+    daily_prediction=apply_prediction_gate(daily_prediction,daily_models)
     payload = {
       "symbol":TICKER,"company":STOCK_NAME,"exchange":EXCHANGE,"currency":"INR",
       "provider":"Yahoo Finance via yfinance (unofficial; delayed/availability not guaranteed)",
@@ -557,14 +603,14 @@ def main():
       },
       "intraday_last":frame_to_records(intraday)[-240:],
       "daily_last":frame_to_records(daily)[-260:],
-      "intraday_prediction":model_result(intraday,"next 5-minute candle"),
+      "intraday_prediction":intraday_prediction,
       "next_session_5m_forecast":next_session_forecast,
-      "daily_prediction":model_result(daily,"next trading day"),
+      "daily_prediction":daily_prediction,
       "market_context":market_news_and_reasons(daily,intraday),
-      "intraday_model_comparison":model_comparison(intraday,"next 5-minute candle"),
-      "daily_model_comparison":model_comparison(daily,"next trading day"),
-      "intraday_price_test":price_prediction_result(intraday,"next 5-minute candle",240),
-      "daily_price_test":price_prediction_result(daily,"next trading day",180),
+      "intraday_model_comparison":intraday_models,
+      "daily_model_comparison":daily_models,
+      "intraday_price_test":intraday_price_test,
+      "daily_price_test":daily_price_test,
       "data_limits":{"intraday_history":"Yahoo Finance intraday history is limited to the latest 60 days","schedule":"GitHub Actions scheduled runs are best-effort and may be delayed","note":"Not an official NSE real-time feed"}
     }
     OUT.write_text(json.dumps(payload, separators=(",",":"), allow_nan=False), encoding="utf-8")
