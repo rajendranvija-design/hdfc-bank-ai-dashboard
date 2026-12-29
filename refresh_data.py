@@ -494,6 +494,29 @@ def main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="5m", auto_adjust=False, prepost=False)
     daily = yf.Ticker(TICKER).history(period="5y", interval="1d", auto_adjust=False)
+    if intraday.empty or daily.empty:
+        reason = f"No verified Yahoo Finance OHLCV feed is available for {TICKER}."
+        payload = {
+          "symbol":TICKER,"company":STOCK_NAME,"exchange":EXCHANGE,"currency":"INR",
+          "provider":"Yahoo Finance via yfinance (unofficial)",
+          "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
+          "feed_status":"unavailable","feed_message":reason,
+          "data_validation":{"status":"unavailable","issues":[reason]},
+          "intraday_last":[],"daily_last":[],
+          "intraday_prediction":{"status":"unavailable","message":reason},
+          "next_session_5m_forecast":{"status":"unavailable","message":reason,"series":[]},
+          "daily_prediction":{"status":"unavailable","message":reason},
+          "market_context":{"status":"unavailable","plain_summary":reason,"factors":[],"news":[]},
+          "intraday_model_comparison":{"status":"unavailable","models":{}},
+          "daily_model_comparison":{"status":"unavailable","models":{}},
+          "intraday_price_test":{"status":"unavailable","series":[]},
+          "daily_price_test":{"status":"unavailable","series":[]},
+          "data_limits":{"note":reason}
+        }
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        OUT.write_text(json.dumps(payload, separators=(",",":"), allow_nan=False), encoding="utf-8")
+        print(reason)
+        return
     intraday = filter_nse_session(intraday)
     intraday, intraday_validation = validate_ohlcv(intraday, "5-minute data")
     intraday_gaps = detect_intraday_gaps(intraday)
