@@ -24,19 +24,25 @@ function chart(id,rows){const svg=document.getElementById(id),data=(rows||[]).sl
 
 
 function nextSessionChart(f){
- const svg=document.getElementById('nextSessionChart'),rows=f?.series||[];
- const meta=document.getElementById('nextSessionMeta'),tbody=document.getElementById('nextSessionRows');
+ const svg=document.getElementById('nextSessionChart'),rows=f?.series||[],meta=document.getElementById('nextSessionMeta'),tbody=document.getElementById('nextSessionRows');
  if(!rows.length){meta.textContent=f?.message||'No day-ahead forecast available.';svg.innerHTML='<text x="400" y="120" text-anchor="middle" fill="#9aa8c4">No forecast data</text>';return;}
- const vals=rows.map(x=>x.predicted_close),lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.15,.5),min=lo-pad,max=hi+pad,L=55,R=780,T=20,B=215,H=B-T,W=R-L;
- const X=i=>L+i*W/Math.max(1,rows.length-1),Y=v=>B-(v-min)/(max-min)*H;let s='';
- for(let j=0;j<=4;j++){const v=min+(max-min)*j/4,y=Y(v);s+='<line x1="'+L+'" y1="'+y+'" x2="'+R+'" y2="'+y+'" stroke="#263451"/><text x="48" y="'+(y+4)+'" text-anchor="end" fill="#9aa8c4" font-size="11">₹'+v.toFixed(1)+'</text>';}
- s+='<polyline fill="none" stroke="#70b7ff" stroke-width="3" points="'+rows.map((r,i)=>X(i)+','+Y(r.predicted_close)).join(' ')+'"/>';
- rows.forEach((r,i)=>{s+='<circle cx="'+X(i)+'" cy="'+Y(r.predicted_close)+'" r="2.5" fill="#70b7ff"><title>'+r.time.slice(11,16)+' IST · ₹'+r.predicted_close.toFixed(2)+' · range ₹'+r.estimated_low.toFixed(2)+'–₹'+r.estimated_high.toFixed(2)+'</title></circle>';});
- s+='<text x="'+L+'" y="240" fill="#9aa8c4" font-size="11">09:15</text><text x="'+R+'" y="240" text-anchor="end" fill="#9aa8c4" font-size="11">15:30 IST</text>';svg.innerHTML=s;
+ const vals=rows.map(x=>x.predicted_close),lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.15,.5),min=lo-pad,max=hi+pad,L=55,R=780,T=20,B=215,H=B-T,W=R-L,X=i=>L+i*W/Math.max(1,rows.length-1),Y=v=>B-(v-min)/(max-min)*H;
+ let s='';for(let j=0;j<=4;j++){const v=min+(max-min)*j/4,y=Y(v);s+='<line x1="'+L+'" y1="'+y+'" x2="'+R+'" y2="'+y+'" stroke="#263451"/><text x="48" y="'+(y+4)+'" text-anchor="end" fill="#9aa8c4" font-size="11">₹'+v.toFixed(1)+'</text>';}
+ s+='<polyline fill="none" stroke="#70b7ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+rows.map((r,i)=>X(i)+','+Y(r.predicted_close)).join(' ')+'"/>';
+ rows.forEach((r,i)=>{s+='<circle cx="'+X(i)+'" cy="'+Y(r.predicted_close)+'" r="2.2" fill="#70b7ff"/>';});
+ s+='<text x="'+L+'" y="240" fill="#9aa8c4" font-size="11">09:20</text><text x="'+R+'" y="240" text-anchor="end" fill="#9aa8c4" font-size="11">15:30 IST</text>';
+ s+='<line id="nextCrosshair" x1="'+L+'" y1="'+T+'" x2="'+L+'" y2="'+B+'" stroke="#d7e2f3" stroke-width="1" stroke-dasharray="3 3" opacity="0" pointer-events="none"/><circle id="nextPoint" r="5" fill="#70b7ff" stroke="#101a2b" stroke-width="2" opacity="0" pointer-events="none"/><rect id="nextTipBg" x="0" y="0" width="230" height="62" rx="6" fill="#101a2b" stroke="#52627d" opacity="0" pointer-events="none"/><text id="nextTip1" x="0" y="0" fill="#f3f6fc" font-size="11" opacity="0" pointer-events="none"/><text id="nextTip2" x="0" y="0" fill="#70b7ff" font-size="11" opacity="0" pointer-events="none"/><text id="nextTip3" x="0" y="0" fill="#a9b8d0" font-size="11" opacity="0" pointer-events="none"/><rect id="nextHit" x="'+L+'" y="'+T+'" width="'+W+'" height="'+H+'" fill="transparent" style="cursor:crosshair"/>';
+ svg.innerHTML=s;
+ const cross=svg.querySelector('#nextCrosshair'),dot=svg.querySelector('#nextPoint'),bg=svg.querySelector('#nextTipBg'),t1=svg.querySelector('#nextTip1'),t2=svg.querySelector('#nextTip2'),t3=svg.querySelector('#nextTip3'),hit=svg.querySelector('#nextHit'),els=[cross,dot,bg,t1,t2,t3],show=v=>els.forEach(e=>e.setAttribute('opacity',v?'1':'0'));
+ hit.addEventListener('pointermove',ev=>{const rect=svg.getBoundingClientRect(),vx=(ev.clientX-rect.left)*800/rect.width,idx=Math.max(0,Math.min(rows.length-1,Math.round((vx-L)/W*(rows.length-1))),r=rows[idx],x=X(idx),y=Y(r.predicted_close),time=new Date(r.time).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false})+' IST',tx=Math.max(L,Math.min(R-234,x+12)),ty=T+5;
+ cross.setAttribute('x1',x);cross.setAttribute('x2',x);dot.setAttribute('cx',x);dot.setAttribute('cy',y);bg.setAttribute('x',tx);bg.setAttribute('y',ty);
+ [[t1,tx+8,ty+15,time+' · Predicted close'],[t2,tx+8,ty+33,'₹'+r.predicted_close.toFixed(2)], [t3,tx+8,ty+49,'Estimated range ₹'+r.estimated_low.toFixed(2)+'–₹'+r.estimated_high.toFixed(2)]].forEach(([e,xx,yy,v])=>{e.setAttribute('x',xx);e.setAttribute('y',yy);e.textContent=v;});show(true);
+ meta.textContent=f.session_date+' · '+time+' · Predicted ₹'+r.predicted_close.toFixed(2)+' · Estimated low ₹'+r.estimated_low.toFixed(2)+' · high ₹'+r.estimated_high.toFixed(2);
+ });
+ hit.addEventListener('pointerleave',()=>{show(false);meta.textContent=f.session_date+' · '+rows.length+' five-minute forecast points · Reference close ₹'+f.reference_close+' · '+f.method;});
  meta.textContent=f.session_date+' · '+rows.length+' five-minute forecast points · Reference close ₹'+f.reference_close+' · '+f.method;
  tbody.innerHTML=rows.map(r=>'<tr><td>'+r.time.slice(11,16)+'</td><td>₹'+r.predicted_close.toFixed(2)+'</td><td>₹'+r.estimated_low.toFixed(2)+'</td><td>₹'+r.estimated_high.toFixed(2)+'</td></tr>').join('');
 }
-
 function priceChart(id,rows,metaId,limit,selectedDate=null,oneDay=false){
 const svg=document.getElementById(id),all=rows||[],eligible=selectedDate?all.filter(x=>x.time.slice(0,10)<=selectedDate):all,latestDate=selectedDate||(eligible.length?eligible[eligible.length-1].time.slice(0,10):null),data=oneDay?eligible.filter(x=>x.time.slice(0,10)===latestDate):eligible.slice(-limit);
 if(!data.length){svg.innerHTML='<text x="400" y="125" text-anchor="middle" fill="#9aa8c4">No price backtest data available</text>';return;}
