@@ -61,6 +61,11 @@ def model_result(df, horizon):
     model.fit(train.drop(columns="target"), train["target"])
     pred = model.predict(test.drop(columns="target"))
     accuracy = accuracy_score(test["target"], pred)
+    tested = pd.DataFrame({"actual":test["target"].astype(int), "predicted":pred.astype(int)}, index=test.index)
+    tested["date"] = pd.to_datetime(tested.index).strftime("%Y-%m-%d")
+    accuracy_by_date = []
+    for date, group in tested.groupby("date", sort=True):
+        accuracy_by_date.append({"date":date,"accuracy_pct":round(float((group["actual"] == group["predicted"]).mean()*100),1),"samples":int(len(group))})
     balanced = balanced_accuracy_score(test["target"], pred)
     latest_x = x.dropna().tail(1)
     if latest_x.empty:
@@ -71,7 +76,7 @@ def model_result(df, horizon):
     recent_vol = float(df["Close"].pct_change().tail(20).std())
     band = max(last * (recent_vol if math.isfinite(recent_vol) else 0.005), last*0.001)
     direction = "UP" if prob_up >= 0.55 else ("DOWN" if prob_up <= 0.45 else "NEUTRAL")
-    return {"status":"experimental","horizon":horizon,"direction":direction,"probability_up_pct":round(prob_up*100,1),"reference_price":round(last,2),"estimated_low":round(last-band,2),"estimated_high":round(last+band,2),"test_samples":int(len(test)),"test_accuracy_pct":round(accuracy*100,1),"test_balanced_accuracy_pct":round(balanced*100,1),"validation":"Chronological 80/20 holdout; one-step direction only; not a guarantee"}
+    return {"status":"experimental","horizon":horizon,"direction":direction,"probability_up_pct":round(prob_up*100,1),"reference_price":round(last,2),"estimated_low":round(last-band,2),"estimated_high":round(last+band,2),"test_samples":int(len(test)),"test_accuracy_pct":round(accuracy*100,1),"test_balanced_accuracy_pct":round(balanced*100,1),"accuracy_by_date":accuracy_by_date,"validation":"Chronological 80/20 holdout; one-step direction only; not a guarantee"}
 
 def main():
     now = datetime.now(timezone.utc).isoformat()
