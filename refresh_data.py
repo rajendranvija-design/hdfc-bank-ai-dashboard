@@ -187,8 +187,8 @@ def forecast_next_session(df):
     fallback_volume = float(df["Volume"].tail(60).median())
     rows = []
     prev_close = float(close.iloc[-1])
-    for i in range(75):  # 09:15 through 15:25, 5-minute intervals
-        minute = 9*60 + 15 + i*5
+    for i in range(75):  # 75 five-minute candles; close timestamps 09:20 through 15:30
+        minute = 9*60 + 15 + (i+1)*5
         hh, mm = divmod(minute, 60)
         ts = pd.Timestamp(f"{session_date} {hh:02d}:{mm:02d}", tz="Asia/Kolkata")
         current_features = features(extended).dropna().tail(1)
@@ -199,7 +199,9 @@ def forecast_next_session(df):
         predicted_return = float(np.clip(predicted_return, -0.025, 0.025))
         predicted_close = max(0.01, prev_close * (1.0 + predicted_return))
         half_range = max(prev_close * typical_range * 0.5, 0.05)
-        slot = f"{hh:02d}:{mm:02d}"
+        slot_minute = minute - 5
+        slot_hh, slot_mm = divmod(slot_minute, 60)
+        slot = f"{slot_hh:02d}:{slot_mm:02d}"
         slot_volume = float(volume_by_time.get(slot, fallback_volume))
         rows.append({"time":ts.isoformat(),"predicted_close":round(predicted_close,2),
                      "estimated_low":round(min(prev_close,predicted_close)-half_range,2),
@@ -211,7 +213,7 @@ def forecast_next_session(df):
         prev_close = predicted_close
     return {"status":"experimental","session_date":session_date,"interval_minutes":5,
             "forecast_candles":len(rows),"reference_close":round(float(close.iloc[-1]),2),
-            "series":rows,"method":"Recursive RandomForest return forecast; future candles are model-generated",
+            "series":rows,"method":"Recursive RandomForest return forecast; each timestamp is the 5-minute candle close; future candles are model-generated",
             "calendar_note":"Next weekday estimate; NSE holidays may shift the actual next session."}
 
 def main():
