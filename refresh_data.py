@@ -1,4 +1,4 @@
-import json, math
+import json, math, sys
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -13,8 +13,10 @@ from xgboost import XGBClassifier, XGBRegressor
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.dummy import DummyClassifier
 
-OUT = Path("data.json")
-TICKER = "HDFCBANK.NS"
+TICKER = sys.argv[1] if len(sys.argv)>1 else "HDFCBANK.NS"
+OUT = Path(sys.argv[2]) if len(sys.argv)>2 else Path("data.json")
+STOCK_NAME = sys.argv[3] if len(sys.argv)>3 else "HDFC Bank"
+EXCHANGE = sys.argv[4] if len(sys.argv)>4 else "NSE"
 
 def frame_to_records(df):
     if df is None or df.empty:
@@ -431,7 +433,7 @@ def market_news_and_reasons(stock_daily, stock_intraday):
     for label,n in [("1 week",5),("1 month",21),("3 months",63),("1 year",252)]:
         if len(cl)>n:
             v=float(cl.iloc[-1]/cl.iloc[-n-1]-1)*100
-            add("HDFC Bank "+label+" performance","positive" if v>.5 else "negative" if v<-.5 else "neutral",
+            add(STOCK_NAME+" "+label+" performance","positive" if v>.5 else "negative" if v<-.5 else "neutral",
                 f"Share price is {abs(v):.2f}% {'higher' if v>=0 else 'lower'} over {label}.",round(v,2))
     delta=cl.diff(); gain=delta.clip(lower=0).rolling(14).mean(); loss=-delta.clip(upper=0).rolling(14).mean()
     rs=gain.iloc[-1]/loss.iloc[-1] if pd.notna(loss.iloc[-1]) and loss.iloc[-1]!=0 else np.nan
@@ -461,7 +463,7 @@ def market_news_and_reasons(stock_daily, stock_intraday):
             v=ret(ticker)
             if v is not None: add(label,"negative" if v>.75 else "positive" if v<-.75 else "neutral",f"{label} changed {v:+.2f}% over the latest month; rising values can add inflation, currency or global-rate pressure.",round(v,2))
         except Exception: add(label,"unavailable","This indicator was unavailable in the latest refresh.")
-    queries=["HDFC Bank company results announcements","India banking sector RBI banks","Nifty Bank Indian banks market","global markets central banks interest rates oil"]
+    queries=[STOCK_NAME+" company results announcements",STOCK_NAME+" share news", "Indian stock market sector news", "global markets central banks interest rates oil"]
     seen=set()
     positive=["profit growth","beats estimates","record profit","strong growth","upgrade","buyback","dividend","capital raise","rate cut","inflation eases","deposit growth"]
     negative=["fraud","cyber attack","cybersecurity incident","penalty","fine","lawsuit","resigns","resignation","downgrade","misses estimates","profit falls","margin pressure","rate hike","geopolitical tension","war","oil surge","outflow"]
@@ -507,13 +509,13 @@ def main():
         raise RuntimeError("Stale intraday data: " + " ".join(intraday_freshness["issues"]))
     daily = daily[pd.DatetimeIndex(daily.index).date <= pd.Timestamp(close_reference["date"]).date()]
     if intraday.empty or daily.empty:
-        raise RuntimeError("Yahoo Finance returned no usable completed HDFCBANK.NS candles.")
+        raise RuntimeError(f"Yahoo Finance returned no usable completed {TICKER} candles.")
     next_session_forecast = forecast_next_session(intraday)
     if next_session_forecast.get("status") == "experimental":
         next_session_forecast["reference_close"] = close_reference["close"]
         next_session_forecast["reference_close_date"] = close_reference["date"]
     payload = {
-      "symbol":"HDFCBANK.NS","exchange":"NSE","currency":"INR",
+      "symbol":TICKER,"company":STOCK_NAME,"exchange":EXCHANGE,"currency":"INR",
       "provider":"Yahoo Finance via yfinance (unofficial; delayed/availability not guaranteed)",
       "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
       "data_validation":{
