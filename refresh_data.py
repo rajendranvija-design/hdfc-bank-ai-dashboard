@@ -1,5 +1,6 @@
 import json, math
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -83,7 +84,7 @@ def main():
     payload = {
       "symbol":"HDFCBANK.NS","exchange":"NSE","currency":"INR",
       "provider":"Yahoo Finance via yfinance (unofficial; delayed/availability not guaranteed)",
-      "updated_utc":now,"updated_ist":datetime.now().astimezone().isoformat(),
+      "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
       "intraday_last":frame_to_records(intraday)[-240:],
       "daily_last":frame_to_records(daily)[-260:],
       "intraday_prediction":model_result(intraday,"next 15-minute candle"),
