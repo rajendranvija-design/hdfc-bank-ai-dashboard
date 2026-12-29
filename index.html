@@ -69,10 +69,11 @@ document.getElementById(metaId).textContent='Backtest samples: '+data.length+' �
 }
 
 function exportExcelCsv(filename,headers,rows){
- const quote=v=>{const s=String(v??'');return '"'+s.replace(/"/g,'""')+'"';};
- const csv='\\uFEFF'+[headers,...rows].map(row=>row.map(quote).join(',')).join('\\r\\n');
- const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.style.display='none';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+ const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const tableRows=[headers,...rows].map((row,i)=>'<tr>'+row.map(v=>i===0?'<th>'+esc(v)+'</th>':'<td>'+esc(v)+'</td>').join('')+'</tr>').join('');
+ const html='<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif}table{border-collapse:collapse}th{background:#1f4e78;color:#fff;font-weight:bold}th,td{border:1px solid #9e9e9e;padding:6px 10px;text-align:left}td:nth-child(1){mso-number-format:"0"}</style></head><body><table>'+tableRows+'</table></body></html>';
+ const blob=new Blob(['\uFEFF',html],{type:'application/vnd.ms-excel;charset=utf-8;'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename.replace(/\.csv$/i,'.xls');a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 function renderComparison(label,cmp){const rows=document.getElementById('modelCompareRows'),items=cmp?.models||{};if(!cmp||cmp.status!=='experimental'){return;}for(const [name,m] of Object.entries(items)){const tr=document.createElement('tr');[label,name,m.direction_accuracy_pct+'%',m.balanced_accuracy_pct+'%',m.precision_up_pct+'%',m.recall_up_pct+'%',m.f1_up_pct+'%','₹'+m.price_mae,'₹'+m.price_rmse,m.samples].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});if(rows.querySelector('td[colspan]'))rows.innerHTML='';rows.appendChild(tr);}document.getElementById(label==='5-minute'?'intraCompareBest':'dailyCompareBest').textContent=cmp.best_direction_model;document.getElementById(label==='5-minute'?'intraCompareMeta':'dailyCompareMeta').textContent='Lowest price MAE: '+cmp.best_price_model+' · '+cmp.feature_count+' features';document.getElementById('comparisonMethod').textContent=cmp.validation;}
 function metricLatest(prefix,rows){const row=(rows||[]).at(-1);document.getElementById(prefix+'Metric').textContent=row?row.accuracy_pct+'%':'No test data';document.getElementById(prefix+'Meta').textContent=row?row.samples+' out-of-sample predictions tested on '+row.date:'No holdout samples available';}
