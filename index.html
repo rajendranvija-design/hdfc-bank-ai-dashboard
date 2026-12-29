@@ -87,8 +87,16 @@ function renderMarketContext(ctx,ip,dp,nextSession,updatedAt){
  setMomentum('momentum5m',ip);setMomentum('momentumDay',dp);
  const entry=704.94,qty=115;
  const money=n=>(n<0?'−':' +').trim()+'₹'+Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
- const renderHoldingPnl=(id,p)=>{const el=document.getElementById(id);if(!el)return;if(!p||p.status!=='experimental'||!Number.isFinite(Number(p.reference_price))){el.textContent='Estimated holding P/L: unavailable';return;}const mid=(Number(p.reference_price)-entry)*qty,lo=(Number(p.estimated_low)-entry)*qty,hi=(Number(p.estimated_high)-entry)*qty;el.textContent='Model price ₹'+Number(p.reference_price).toFixed(2)+' · Est. P/L '+money(mid)+' · Range '+money(lo)+' to '+money(hi);el.style.color=mid>=0?'#35c98a':'#ff7777';};
- renderHoldingPnl('momentum5mPnl',ip);renderHoldingPnl('momentumDayPnl',dp);
+ const renderIntradayPnl=(id,p)=>{const el=document.getElementById(id);if(!el)return;if(!p||p.status!=='experimental'||!Number.isFinite(Number(p.reference_price))){el.textContent='Estimated holding P/L: unavailable';return;}const value=(Number(p.reference_price)-entry)*qty;el.textContent='Model price ₹'+Number(p.reference_price).toFixed(2)+' · Est. P/L '+money(value);el.style.color=value>=0?'#35c98a':'#ff7777';};
+ renderIntradayPnl('momentum5mPnl',ip);
+ const dayEl=document.getElementById('momentumDayPnl'),series=nextSession&&Array.isArray(nextSession.series)?nextSession.series:[],lastForecast=series.length?series[series.length-1]:null,base=Number(nextSession&&nextSession.reference_close);
+ if(dayEl){
+  if(lastForecast&&Number.isFinite(base)&&Number.isFinite(Number(lastForecast.predicted_close))){
+   const referencePnl=(base-entry)*qty,change=(Number(lastForecast.predicted_close)-base)*qty;
+   dayEl.textContent='Last-day P/L reference '+money(referencePnl)+' · Next-day change '+money(change);
+   dayEl.style.color=change>0?'#35c98a':change<0?'#ff7777':'#f2c66d';
+  }else{dayEl.textContent='Next-day P/L change: unavailable';dayEl.style.color='#b6c3d9';}
+ }
  const timeEl=document.getElementById('momentum5mTime');if(timeEl)timeEl.textContent='Last checked: '+(updatedAt?new Date(updatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST':'time unavailable');
  const dateEl=document.getElementById('momentumDayDate');if(dateEl)dateEl.textContent=nextSession&&nextSession.session_date?new Date(nextSession.session_date+'T00:00:00+05:30').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'date unavailable';
  const summary=document.getElementById('marketSummary'), highlights=document.getElementById('marketHighlights'), limits=document.getElementById('marketLimits');
