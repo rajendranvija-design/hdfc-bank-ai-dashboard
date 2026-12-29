@@ -8,7 +8,7 @@ on:
       - 'requirements.txt'
       - 'index.html'
   schedule:
-    - cron: "*/5 3-9 * * 1-5"
+    - cron: "*/5 3-10 * * 1-5"
   workflow_dispatch:
 permissions:
   contents: write
