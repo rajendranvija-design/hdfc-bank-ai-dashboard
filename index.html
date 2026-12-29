@@ -24,4 +24,38 @@ footer{margin-top:30px;color:var(--muted);font-size:12px}
 <div class="section panel"><h2>Prediction log</h2><div class="notice">Predictions are intentionally disabled until a verifiable market-data feed and historical validation pipeline are connected. This dashboard will not display fabricated prices, signals, or accuracy figures.</div><p class="muted">Planned fields: timestamp, horizon, predicted direction, expected price range, actual outcome, and model error.</p></div>
 <div class="section panel"><h2>Coverage</h2><table><thead><tr><th>Instrument</th><th>Horizon</th><th>Status</th></tr></thead><tbody><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>15-minute</td><td><span class="tag">Feed pending</span></td></tr><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>Next trading day</td><td><span class="tag">Feed pending</span></td></tr></tbody></table></div>
 <footer>Research tool only. Not investment advice or an instruction to trade. Market predictions are estimates, never guarantees. Free hosting does not guarantee free or reliable market data.</footer>
-</main></body></html>
+</main>
+<script>
+(async function(){
+ const status=document.querySelector('.pill');
+ const cards=document.querySelectorAll('.grid .panel');
+ const fmt=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+ try{
+  const res=await fetch('./data.json?ts='+Date.now(),{cache:'no-store'});
+  if(!res.ok) throw new Error('Data file is not published yet');
+  const d=await res.json();
+  const ist=d.updated_ist?new Date(d.updated_ist).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'Not available';
+  status.textContent='DATA UPDATED · '+ist+' IST';
+  status.style.borderColor='#245c47';status.style.color='#70e0ad';
+  const ip=d.intraday_prediction||{}, dp=d.daily_prediction||{};
+  function render(card,p){
+   const v=card.querySelector('.value'), m=card.querySelector('.muted');
+   if(p.status==='experimental'){
+    v.textContent=p.direction+' · '+p.probability_up_pct+'% up probability';
+    m.textContent='Reference ₹'+fmt(p.reference_price)+' · estimated range ₹'+fmt(p.estimated_low)+'–₹'+fmt(p.estimated_high)+' · holdout accuracy '+p.test_accuracy_pct+'% ('+p.test_samples+' samples)';
+   } else {v.textContent='Awaiting validated data';m.textContent=p.message||'No forecast generated';}
+  }
+  render(cards[0],ip);render(cards[1],dp);
+  cards[2].querySelector('.value').textContent=(ip.status==='experimental'&&dp.status==='experimental')?'Experimental':'Not evaluated';
+  cards[2].querySelector('.muted').textContent='Chronological holdout test only; not proof of future performance';
+  const panel=document.querySelector('.section.panel');
+  panel.querySelector('.notice').textContent='Data source: '+d.provider+'. Updated '+ist+' IST. Yahoo Finance is unofficial; timestamps and availability may be delayed.';
+  const table=document.querySelector('tbody');
+  table.innerHTML='<tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>15-minute candles</td><td><span class="tag">'+d.intraday_last.length+' candles loaded</span></td></tr><tr><td>HDFC Bank (NSE: HDFCBANK)</td><td>Daily candles</td><td><span class="tag">'+d.daily_last.length+' candles loaded</span></td></tr>';
+  const log=document.createElement('div');log.className='muted';log.style.marginTop='12px';
+  log.textContent='Latest 15-minute candle: '+(d.intraday_last.at(-1)?.time||'not available')+' · Latest daily candle: '+(d.daily_last.at(-1)?.time||'not available');
+  panel.appendChild(log);
+ }catch(e){status.textContent='WAITING FOR FIRST DATA REFRESH';}
+})();
+</script>
+</body></html>
