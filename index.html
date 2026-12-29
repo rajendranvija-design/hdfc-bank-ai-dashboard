@@ -23,10 +23,10 @@
 const status=document.querySelector('.pill');
 const stockConfigs={
  HDFCBANK:{name:'HDFC Bank',ticker:'HDFCBANK.NS',exchange:'NSE',file:'data.json',entry:704.94,qty:115},
- BHARTIARTL:{name:'Bharti Airtel',ticker:'BHARTIARTL.NS',exchange:'NSE',file:'data/BHARTIARTL.json'},
- KPITTECH:{name:'KPIT Technologies',ticker:'KPITTECH.NS',exchange:'NSE',file:'data/KPITTECH.json'},
- TATAELXSI:{name:'Tata Elxsi',ticker:'TATAELXSI.NS',exchange:'NSE',file:'data/TATAELXSI.json'},
- NSEINDIA:{name:'NSE Ltd.',ticker:'544937.BO',exchange:'BSE',file:'data/NSEINDIA.json'}
+ BHARTIARTL:{name:'Bharti Airtel',ticker:'BHARTIARTL.NS',exchange:'NSE',file:'data/BHARTIARTL.json',entry:1795.10,qty:30},
+ KPITTECH:{name:'KPIT Technologies',ticker:'KPITTECH.NS',exchange:'NSE',file:'data/KPITTECH.json',entry:501.43,qty:32},
+ TATAELXSI:{name:'Tata Elxsi',ticker:'TATAELXSI.NS',exchange:'NSE',file:'data/TATAELXSI.json',entry:3100.75,qty:20},
+ NSEINDIA:{name:'NSE Ltd.',ticker:'544937.BO',exchange:'BSE',file:'data/NSEINDIA.json',entry:1802.36,qty:33}
 };
 const stockSelect=document.getElementById('stockSelect');
 const requestedStock=new URLSearchParams(location.search).get('stock');
