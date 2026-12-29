@@ -49,7 +49,8 @@ def model_result(df, horizon):
     if df is None or len(df) < 160:
         return {"status":"insufficient_data","message":"At least 160 candles are required for walk-forward validation."}
     x = features(df)
-    y = (df["Close"].shift(-1) > df["Close"]).astype(int)
+    next_close = df["Close"].shift(-1)
+    y = (next_close > df["Close"]).where(next_close.notna())
     data = x.copy()
     data["target"] = y
     data = data.dropna()
