@@ -69,18 +69,25 @@ def validate_ohlcv(df, label):
     valid = finite & positive.to_numpy() & ordered.to_numpy()
     invalid_count = int((~valid).sum())
     if invalid_count:
-        raise RuntimeError(f"{label}: rejected {invalid_count} invalid OHLCV row(s); refresh stopped.")
+        # Provider occasionally emits isolated malformed candles. Exclude only those
+        # rows, retain the valid history, and record the exclusion in validation.
+        out = out.loc[valid].copy()
+        if out.empty:
+            raise RuntimeError(f"{label}: provider returned no valid OHLCV rows.")
     returns = out["Close"].pct_change().abs()
     jump_count = int((returns > 0.15).sum())
     issues = []
     if duplicate_count:
         issues.append(f"Removed {duplicate_count} duplicate timestamp(s).")
+    if invalid_count:
+        issues.append(f"Excluded {invalid_count} invalid OHLCV row(s) returned by the provider.")
     if jump_count:
         issues.append(f"Review required: {jump_count} close-to-close move(s) exceeded 15%.")
     return out, {
         "rows": int(len(out)),
         "duplicate_timestamps_removed": duplicate_count,
         "invalid_rows": invalid_count,
+        "invalid_rows_excluded": invalid_count,
         "large_price_moves_over_15pct": jump_count,
         "status": "warning" if issues else "passed",
         "issues": issues
