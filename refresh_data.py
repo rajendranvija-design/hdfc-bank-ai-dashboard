@@ -85,6 +85,25 @@ def validate_ohlcv(df, label):
     }
 
 
+def detect_intraday_gaps(df):
+    """Report missing 5-minute slots within each observed NSE session; never fabricate candles."""
+    if df is None or df.empty:
+        return {"missing_candles": 0, "sessions_with_gaps": 0, "gaps": []}
+    idx = pd.DatetimeIndex(df.index)
+    if idx.tz is None:
+        idx = idx.tz_localize("Asia/Kolkata")
+    else:
+        idx = idx.tz_convert("Asia/Kolkata")
+    gaps = []
+    for day in sorted(set(idx.date)):
+        session = idx[idx.date == day].sort_values()
+        expected = pd.date_range(pd.Timestamp(f"{day} 09:15", tz="Asia/Kolkata"), pd.Timestamp(f"{day} 15:25", tz="Asia/Kolkata"), freq="5min")
+        missing = expected.difference(session)
+        if len(missing):
+            gaps.append({"date": str(day), "missing_candles": int(len(missing)), "first_missing": missing[0].isoformat(), "last_missing": missing[-1].isoformat()})
+    return {"missing_candles": int(sum(g["missing_candles"] for g in gaps)), "sessions_with_gaps": len(gaps), "gaps": gaps[-20:]}
+
+
 def latest_completed_daily_close(daily, now=None):
     """Return the latest completed daily close; never use today's partial candle pre-close."""
     now = now or datetime.now(ZoneInfo("Asia/Kolkata"))
@@ -475,6 +494,10 @@ def main():
     daily = yf.Ticker(TICKER).history(period="5y", interval="1d", auto_adjust=False)
     intraday = filter_nse_session(intraday)
     intraday, intraday_validation = validate_ohlcv(intraday, "5-minute data")
+    intraday_gaps = detect_intraday_gaps(intraday)
+    if intraday_gaps["missing_candles"]:
+        intraday_validation["status"] = "warning"
+        intraday_validation["issues"].append(f"Yahoo Finance omitted {intraday_gaps['missing_candles']} expected 5-minute candle(s) across {intraday_gaps['sessions_with_gaps']} session(s); no synthetic candles were created.")
     daily, daily_validation = validate_ohlcv(daily, "Daily data")
     # Exclude today's still-forming daily candle until after the exchange close buffer.
     close_reference = latest_completed_daily_close(daily)
@@ -495,7 +518,7 @@ def main():
       "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
       "data_validation":{
         "status":"warning" if intraday_validation["status"] == "warning" or daily_validation["status"] == "warning" else "passed",
-        "intraday":intraday_validation,"daily":daily_validation,
+        "intraday":intraday_validation,"intraday_gaps":intraday_gaps,"daily":daily_validation,
         "intraday_freshness":intraday_freshness,
         "completed_daily_close":close_reference,
         "checks":["Required OHLCV columns","Finite positive OHLC prices","High/low consistency","Non-negative volume","Duplicate timestamp removal","Intraday freshness","Completed daily close reference"]
