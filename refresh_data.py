@@ -5,6 +5,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yfinance as yf
+import feedparser
+from urllib.parse import quote
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, mean_absolute_error, precision_score, recall_score, f1_score, mean_squared_error
 from xgboost import XGBClassifier, XGBRegressor
@@ -312,6 +314,76 @@ def model_comparison(df, horizon):
     return {"status":"experimental","horizon":horizon,"validation":"Same five expanding TimeSeriesSplit folds for both models; no random shuffle; compared against majority-direction and zero-return price baselines.","feature_count":int(X.shape[1]),"models":out,"best_direction_model":best_dir,"best_price_model":best_price}
 
 
+
+def market_news_and_reasons(stock_daily, stock_intraday):
+    factors, headlines = [], []
+    def add(name, impact, detail, value=None):
+        factors.append({"factor":name,"impact":impact,"detail":detail,"value":value})
+    def ret(ticker, period="1mo"):
+        h=yf.Ticker(ticker).history(period=period, interval="1d", auto_adjust=True)
+        if h is None or len(h)<2: return None
+        return float(h["Close"].iloc[-1]/h["Close"].iloc[0]-1)*100
+    cl=stock_daily["Close"].astype(float)
+    for label,n in [("1 week",5),("1 month",21),("3 months",63),("1 year",252)]:
+        if len(cl)>n:
+            v=float(cl.iloc[-1]/cl.iloc[-n-1]-1)*100
+            add("HDFC Bank "+label+" performance","positive" if v>.5 else "negative" if v<-.5 else "neutral",
+                f"Share price is {abs(v):.2f}% {'higher' if v>=0 else 'lower'} over {label}.",round(v,2))
+    delta=cl.diff(); gain=delta.clip(lower=0).rolling(14).mean(); loss=-delta.clip(upper=0).rolling(14).mean()
+    rs=gain.iloc[-1]/loss.iloc[-1] if pd.notna(loss.iloc[-1]) and loss.iloc[-1]!=0 else np.nan
+    rsi=float(100-100/(1+rs)) if pd.notna(rs) else 50.0
+    add("RSI momentum","positive" if rsi<35 else "negative" if rsi>70 else "neutral",
+        ("Possible oversold condition" if rsi<35 else "Possible overbought condition" if rsi>70 else "Momentum is in a middle range")+f" (RSI {rsi:.1f}).",round(rsi,1))
+    macd=cl.ewm(span=12,adjust=False).mean()-cl.ewm(span=26,adjust=False).mean()
+    signal=macd.ewm(span=9,adjust=False).mean(); m=float(macd.iloc[-1]-signal.iloc[-1])
+    add("MACD momentum","positive" if m>0 else "negative" if m<0 else "neutral",
+        "Momentum is above its signal line." if m>0 else "Momentum is below its signal line." if m<0 else "Momentum lines are together.",round(m,3))
+    for n in [20,50,200]:
+        if len(cl)>n:
+            avg=float(cl.rolling(n).mean().iloc[-1]); px=float(cl.iloc[-1])
+            add(f"Price vs {n}-day average","positive" if px>avg*1.002 else "negative" if px<avg*.998 else "neutral",
+                f"Latest price ₹{px:.2f} is {'above' if px>avg else 'below'} the {n}-day average ₹{avg:.2f}.",round(avg,2))
+    if len(stock_daily)>21:
+        ratio=float(stock_daily["Volume"].iloc[-1]/stock_daily["Volume"].tail(20).mean())
+        add("Trading volume","neutral" if ratio<1.5 else "positive" if cl.iloc[-1]>cl.iloc[-2] else "negative",
+            f"Latest volume is {ratio:.1f} times its 20-day average.",round(ratio,2))
+    for ticker,label in [("^NSEBANK","Nifty Bank"),("^NSEI","Nifty 50"),("^GSPC","S&P 500"),("^IXIC","Nasdaq")]:
+        try:
+            v=ret(ticker)
+            if v is not None: add(label,"positive" if v>.5 else "negative" if v<-.5 else "neutral",f"{label} moved {v:+.2f}% over the latest month.",round(v,2))
+        except Exception: add(label,"unavailable","Market data was unavailable in this refresh.")
+    for ticker,label in [("CL=F","Crude oil"),("INR=X","USD/INR"),("^TNX","US 10-year yield")]:
+        try:
+            v=ret(ticker)
+            if v is not None: add(label,"negative" if v>.75 else "positive" if v<-.75 else "neutral",f"{label} changed {v:+.2f}% over the latest month; rising values can add inflation, currency or global-rate pressure.",round(v,2))
+        except Exception: add(label,"unavailable","This indicator was unavailable in the latest refresh.")
+    queries=["HDFC Bank company results announcements","India banking sector RBI banks","Nifty Bank Indian banks market","global markets central banks interest rates oil"]
+    seen=set()
+    positive=["profit growth","beats estimates","record profit","strong growth","upgrade","buyback","dividend","capital raise","rate cut","inflation eases","deposit growth"]
+    negative=["fraud","cyber attack","cybersecurity incident","penalty","fine","lawsuit","resigns","resignation","downgrade","misses estimates","profit falls","margin pressure","rate hike","geopolitical tension","war","oil surge","outflow"]
+    for q in queries:
+        try:
+            feed=feedparser.parse("https://news.google.com/rss/search?q="+quote(q)+"&hl=en-IN&gl=IN&ceid=IN:en")
+            for e in feed.entries[:12]:
+                title=str(e.get("title","")).strip()
+                if not title or title in seen: continue
+                seen.add(title); low=title.lower()
+                p=sum(w in low for w in positive); n=sum(w in low for w in negative)
+                impact="positive" if p>n else "negative" if n>p else "neutral"
+                headlines.append({"title":title,"source":str(e.get("source",{}).get("title","News source")),"published":str(e.get("published","")),"link":str(e.get("link","")),"impact":impact})
+        except Exception: pass
+    headlines=headlines[:20]
+    p=sum(x["impact"]=="positive" for x in headlines); n=sum(x["impact"]=="negative" for x in headlines)
+    add("Recent news","positive" if p>n else "negative" if n>p else "neutral",
+        f"{len(headlines)} recent headlines collected; {p} matched positive keywords and {n} matched negative keywords. Read the headlines before drawing a conclusion.",len(headlines))
+    pos=sum(x["impact"]=="positive" for x in factors); neg=sum(x["impact"]=="negative" for x in factors)
+    return {"status":"available","updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
+      "overall_tone":"positive" if pos>neg else "negative" if neg>pos else "mixed",
+      "plain_summary":f"{pos} factors support a rise, {neg} point to pressure, and {len(factors)-pos-neg} are neutral or unavailable.",
+      "factors":factors,"news":headlines,
+      "limitations":"Market feeds may be delayed. News tone uses simple headline keywords, not verified AI interpretation. RSS search is not a complete historical news archive or guaranteed real-time feed."}
+
+
 def main():
     now = datetime.now(timezone.utc).isoformat()
     intraday = yf.Ticker(TICKER).history(period="60d", interval="5m", auto_adjust=False, prepost=False)
@@ -330,6 +402,7 @@ def main():
       "intraday_prediction":model_result(intraday,"next 5-minute candle"),
       "next_session_5m_forecast":forecast_next_session(intraday),
       "daily_prediction":model_result(daily,"next trading day"),
+      "market_context":market_news_and_reasons(daily,intraday),
       "intraday_model_comparison":model_comparison(intraday,"next 5-minute candle"),
       "daily_model_comparison":model_comparison(daily,"next trading day"),
       "intraday_price_test":price_prediction_result(intraday,"next 5-minute candle",240),
