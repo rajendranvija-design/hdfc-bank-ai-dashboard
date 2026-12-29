@@ -30,11 +30,18 @@ jobs:
         run: pip install -r requirements.txt
       - name: Fetch data and calculate experimental forecasts
         run: python refresh_data.py
+      - name: Refresh selected stock datasets
+        run: |
+          mkdir -p data
+          python refresh_data.py BHARTIARTL.NS data/BHARTIARTL.json "Bharti Airtel" NSE
+          python refresh_data.py KPITTECH.NS data/KPITTECH.json "KPIT Technologies" NSE
+          python refresh_data.py TATAELXSI.NS data/TATAELXSI.json "Tata Elxsi" NSE
+          python refresh_data.py 544937.BO data/NSEINDIA.json "National Stock Exchange of India" BSE
       - name: Commit refreshed data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json
+          git add data.json data/
           git diff --cached --quiet || (git commit -m "Refresh HDFC Bank market data" && git push)
       - name: Upload updated dashboard
         uses: actions/upload-pages-artifact@v3
