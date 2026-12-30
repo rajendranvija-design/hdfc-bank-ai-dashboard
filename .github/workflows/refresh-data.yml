@@ -8,10 +8,8 @@ on:
       - 'requirements.txt'
       - 'index.html'
   schedule:
-    # Intraday refreshes during NSE hours (UTC 03:45–10:10, every 5 minutes).
+    # Every five minutes on weekdays; a runtime gate limits execution to 08:30–16:00 IST.
     - cron: "*/5 3-10 * * 1-5"
-    # A dedicated post-close refresh for completed daily candles (UTC 10:45 = 16:15 IST).
-    - cron: "45 10 * * 1-5"
   workflow_dispatch:
 permissions:
   contents: write
@@ -19,21 +17,36 @@ permissions:
   id-token: write
 concurrency:
   group: refresh-market-data
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
+      - name: Enforce weekday market window (08:30–16:00 IST)
+        id: market_window
+        run: |
+          read -r weekday hhmm <<< "$(TZ=Asia/Kolkata date +'%u %H%M')"
+          if [[ "$weekday" -le 5 ]] && (( 10#$hhmm >= 830 && 10#$hhmm <= 1600 )); then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=false" >> "$GITHUB_OUTPUT"
+            echo "Outside the configured NSE refresh window; skipping this scheduled run."
+          fi
       - uses: actions/checkout@v4
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
       - uses: actions/setup-python@v5
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
         with:
           python-version: "3.11"
           cache: pip
       - name: Install dependencies
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
         run: pip install -r requirements.txt
       - name: Fetch data and calculate experimental forecasts
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
         run: python refresh_data.py
       - name: Refresh selected stock datasets
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
         run: |
           mkdir -p data
           python refresh_data.py BHARTIARTL.NS data/BHARTIARTL.json "Bharti Airtel" NSE
@@ -41,15 +54,18 @@ jobs:
           python refresh_data.py TATAELXSI.NS data/TATAELXSI.json "Tata Elxsi" NSE
           python refresh_data.py 544937.BO data/NSEINDIA.json "National Stock Exchange of India" BSE
       - name: Commit refreshed data
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data.json data/
           git diff --cached --quiet || (git commit -m "Refresh HDFC Bank market data" && git push)
       - name: Upload updated dashboard
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
       - name: Publish updated dashboard
+        if: steps.market_window.outputs.active == 'true' || github.event_name != 'schedule'
         id: deployment
         uses: actions/deploy-pages@v4
