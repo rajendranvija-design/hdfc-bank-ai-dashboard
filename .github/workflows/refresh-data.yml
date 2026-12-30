@@ -5,57 +5,82 @@ on:
     paths:
       - '.github/workflows/refresh-data.yml'
       - 'refresh_data.py'
+      - 'refresh_prices.py'
       - 'requirements.txt'
-      - 'index.html'
   schedule:
-    # Intraday refreshes during NSE hours (UTC 03:45–10:10, every 5 minutes).
+    # Lightweight price refreshes during NSE hours (UTC 03:45–10:10).
     - cron: "*/5 3-10 * * 1-5"
-    # A dedicated post-close refresh for completed daily candles (UTC 10:45 = 16:15 IST).
+    # Final price refresh after market close.
     - cron: "45 10 * * 1-5"
+    # Separate model refresh once after market close.
+    - cron: "15 11 * * 1-5"
   workflow_dispatch:
 permissions:
   contents: write
-  pages: write
-  id-token: write
 concurrency:
   group: refresh-market-data
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  refresh:
+  prices:
+    if: github.event_name != 'schedule' || github.event.schedule == '*/5 3-10 * * 1-5' || github.event.schedule == '45 10 * * 1-5'
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-      - name: Fetch data and calculate experimental forecasts
-        run: python refresh_data.py
-      - name: Refresh selected stock datasets
-        run: |
-          mkdir -p data
-          python refresh_data.py BHARTIARTL.NS data/BHARTIARTL.json "Bharti Airtel" NSE
-          python refresh_data.py KPITTECH.NS data/KPITTECH.json "KPIT Technologies" NSE
-          python refresh_data.py TATAELXSI.NS data/TATAELXSI.json "Tata Elxsi" NSE
-          python refresh_data.py 544937.BO data/NSEINDIA.json "National Stock Exchange of India" BSE
-      - name: Commit refreshed data
+      - name: Install price-only dependencies
+        run: pip install "yfinance==0.2.66" "pandas>=2.2,<3" "numpy>=2.0,<3"
+      - name: Fetch and validate prices
+        run: python refresh_prices.py
+      - name: Commit refreshed prices
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data.json data/
           if ! git diff --cached --quiet; then
-            git commit -m "Refresh HDFC Bank market data"
-            # A code or configuration commit may land while this refresh is running.
-            # Rebase the generated-data commit on the latest main before pushing.
-            git pull --rebase origin main
-            git push origin HEAD:main
+            git commit -m "Refresh market prices"
+            for attempt in 1 2 3; do
+              git pull --rebase origin main && git push origin HEAD:main && exit 0
+              git rebase --abort || true
+              sleep $((attempt * 3))
+            done
+            echo "Unable to publish refreshed prices after three attempts."
+            exit 1
           fi
-      - name: Upload updated dashboard
-        uses: actions/upload-pages-artifact@v3
+  models:
+    if: github.event_name != 'schedule' || github.event.schedule == '15 11 * * 1-5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          path: .
-      - name: Publish updated dashboard
-        id: deployment
-        uses: actions/deploy-pages@v4
+          python-version: "3.11"
+          cache: pip
+      - name: Install model dependencies
+        run: pip install -r requirements.txt
+      - name: Calculate experimental forecasts
+        run: |
+          python refresh_data.py
+          python refresh_data.py BHARTIARTL.NS data/BHARTIARTL.json "Bharti Airtel" NSE
+          python refresh_data.py KPITTECH.NS data/KPITTECH.json "KPIT Technologies" NSE
+          python refresh_data.py TATAELXSI.NS data/TATAELXSI.json "Tata Elxsi" NSE
+          python refresh_data.py 544937.BO data/NSEINDIA.json "National Stock Exchange of India" BSE
+      - name: Commit model updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json data/
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh experimental stock forecasts"
+            for attempt in 1 2 3; do
+              git pull --rebase origin main && git push origin HEAD:main && exit 0
+              git rebase --abort || true
+              sleep $((attempt * 3))
+            done
+            echo "Unable to publish model updates after three attempts."
+            exit 1
+          fi
