@@ -73,14 +73,14 @@ def refresh(symbol, path):
     candle_end = latest + pd.Timedelta(minutes=5)
     age = max(0.0, (now_ist - candle_end.to_pydatetime()).total_seconds() / 60)
     in_session = now_ist.weekday() < 5 and datetime.strptime("09:15", "%H:%M").time() <= now_ist.time() <= datetime.strptime("15:35", "%H:%M").time()
-    stale = bool(in_session and latest.date() == now_ist.date() and age > 20)
+    stale = bool(in_session and (latest.date() != now_ist.date() or age > 20))
     validation = old.get("data_validation") or {}
     validation["intraday_freshness"] = {
         "latest_candle_time_ist": latest.isoformat(),
         "estimated_candle_end_ist": candle_end.isoformat(),
         "age_minutes": round(age, 1),
         "status": "stale" if stale else "passed",
-        "issues": ["Latest provider candle is more than 20 minutes old during NSE hours."] if stale else [],
+        "issues": ["Latest provider candle is from an earlier date or more than 20 minutes old during NSE hours."] if stale else [],
     }
     old["data_validation"] = validation
     old["feed_status"] = "stale" if stale else "available"
