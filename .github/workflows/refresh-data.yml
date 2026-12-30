@@ -50,7 +50,7 @@ jobs:
           snapshot="$(mktemp -d)"
           cp data.json "$snapshot/data.json"
           mkdir -p "$snapshot/data"
-          cp data/BHARTIARTL.json data/KPITTECH.json data/TATAELXSI.json data/NSEINDIA.json "$snapshot/data/"
+          cp data/BHARTIARTL.json data/KPITTECH.json data/TATAELXSI.json "$snapshot/data/"
           for attempt in 1 2 3; do
             git fetch origin main
             git reset --hard origin/main
@@ -63,7 +63,6 @@ jobs:
               ("data/BHARTIARTL.json", root / "data/BHARTIARTL.json"),
               ("data/KPITTECH.json", root / "data/KPITTECH.json"),
               ("data/TATAELXSI.json", root / "data/TATAELXSI.json"),
-              ("data/NSEINDIA.json", root / "data/NSEINDIA.json"),
           ]
           price_keys = {"symbol", "provider", "intraday_last", "daily_last", "updated_utc", "updated_ist", "price_updated_ist", "feed_status"}
           for name, source in files:
@@ -104,7 +103,7 @@ jobs:
           python - <<'PY'
           import json
           from pathlib import Path
-          files = [Path("data.json"), Path("data/BHARTIARTL.json"), Path("data/KPITTECH.json"), Path("data/TATAELXSI.json"), Path("data/NSEINDIA.json")]
+          files = [Path("data.json"), Path("data/BHARTIARTL.json"), Path("data/KPITTECH.json"), Path("data/TATAELXSI.json")]
           failed = []
           for path in files:
               data = json.loads(path.read_text(encoding="utf-8"))
@@ -137,7 +136,6 @@ jobs:
           python refresh_data.py BHARTIARTL.NS data/BHARTIARTL.json "Bharti Airtel" NSE
           python refresh_data.py KPITTECH.NS data/KPITTECH.json "KPIT Technologies" NSE
           python refresh_data.py TATAELXSI.NS data/TATAELXSI.json "Tata Elxsi" NSE
-          python refresh_data.py 544937.BO data/NSEINDIA.json "National Stock Exchange of India" BSE
       - name: Commit model updates
         shell: bash
         run: |
