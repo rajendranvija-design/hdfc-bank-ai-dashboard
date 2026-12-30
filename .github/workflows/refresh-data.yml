@@ -8,14 +8,14 @@ on:
       - 'refresh_prices.py'
       - 'requirements.txt'
   schedule:
-    # Staggered five-minute triggers to avoid GitHub's busy minute-00 queue.
-    # UTC 03:47–10:12 = approximately 09:17–15:42 IST on weekdays.
-    - cron: "47,52,57 3 * * 1-5"
-    - cron: "2-57/5 4-9 * * 1-5"
-    - cron: "2,7,12 10 * * 1-5"
+    # 15-minute price refresh cadence during NSE trading hours (IST 09:15–15:30).
+    # Fewer runs reduce Actions churn while still tracking meaningful intraday changes.
+    - cron: "45 3 * * 1-5"
+    - cron: "0,15,30,45 4-9 * * 1-5"
+    - cron: "0,15,30 10 * * 1-5"
     # Final price refresh after NSE close, approximately 16:15 IST.
     - cron: "45 10 * * 1-5"
-    # Model refresh separately after market close.
+    # Model refresh separately after market close, approximately 16:45 IST.
     - cron: "15 11 * * 1-5"
   workflow_dispatch:
 permissions:
