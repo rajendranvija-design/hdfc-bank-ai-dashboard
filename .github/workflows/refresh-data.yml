@@ -38,6 +38,8 @@ jobs:
       - name: Install price-only dependencies
         run: pip install "yfinance==0.2.66" "pandas>=2.2,<3" "numpy>=2.0,<3"
       - name: Fetch and validate prices
+        id: fetch_prices
+        continue-on-error: true
         run: python refresh_prices.py
       - name: Publish prices without overwriting model fields
         shell: bash
@@ -75,8 +77,9 @@ jobs:
                       latest[key] = fresh[key]
               fv = fresh.get("data_validation") or {}
               lv = latest.get("data_validation") or {}
-              if "intraday_freshness" in fv:
-                  lv["intraday_freshness"] = fv["intraday_freshness"]
+              for key in ("status", "issues", "intraday_freshness"):
+                  if key in fv:
+                      lv[key] = fv[key]
               latest["data_validation"] = lv
               target.write_text(json.dumps(latest, separators=(",", ":"), allow_nan=False), encoding="utf-8")
           PY
@@ -95,6 +98,26 @@ jobs:
           done
           echo "Unable to publish refreshed prices after three attempts."
           exit 1
+      - name: Fail run if any required feed is unavailable or stale
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          files = [Path("data.json"), Path("data/BHARTIARTL.json"), Path("data/KPITTECH.json"), Path("data/TATAELXSI.json"), Path("data/NSEINDIA.json")]
+          failed = []
+          for path in files:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              status = data.get("feed_status", "unknown")
+              freshness = (data.get("data_validation") or {}).get("intraday_freshness") or {}
+              if status != "available" or freshness.get("status") != "passed":
+                  failed.append(f"{path}: feed_status={status}, freshness={freshness.get('status', 'unknown')}")
+          if failed:
+              print("Required market feeds did not all pass:")
+              print("\\n".join(failed))
+              raise SystemExit(1)
+          print("All required market feeds are available and fresh.")
+          PY
 
   models:
     if: github.event_name == 'schedule' && github.event.schedule == '15 11 * * 1-5'
