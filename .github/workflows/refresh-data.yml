@@ -8,11 +8,14 @@ on:
       - 'refresh_prices.py'
       - 'requirements.txt'
   schedule:
-    # Lightweight price refreshes during NSE hours (UTC 03:45–10:10).
-    - cron: "*/5 3-10 * * 1-5"
-    # Final price refresh after market close.
+    # Staggered five-minute triggers to avoid GitHub's busy minute-00 queue.
+    # UTC 03:47–10:12 = approximately 09:17–15:42 IST on weekdays.
+    - cron: "47,52,57 3 * * 1-5"
+    - cron: "2-57/5 4-9 * * 1-5"
+    - cron: "2,7,12 10 * * 1-5"
+    # Final price refresh after NSE close, approximately 16:15 IST.
     - cron: "45 10 * * 1-5"
-    # Separate model refresh once after market close.
+    # Model refresh separately after market close.
     - cron: "15 11 * * 1-5"
   workflow_dispatch:
 permissions:
@@ -23,9 +26,7 @@ concurrency:
 
 jobs:
   prices:
-    # Manual runs refresh prices only. Model publishing is schedule-only so the
-    # two jobs can never write the same JSON files concurrently.
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'schedule' && (github.event.schedule == '*/5 3-10 * * 1-5' || github.event.schedule == '45 10 * * 1-5'))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule != '15 11 * * 1-5')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,20 +45,16 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
           snapshot="$(mktemp -d)"
           cp data.json "$snapshot/data.json"
           mkdir -p "$snapshot/data"
           cp data/BHARTIARTL.json data/KPITTECH.json data/TATAELXSI.json data/NSEINDIA.json "$snapshot/data/"
-
           for attempt in 1 2 3; do
             git fetch origin main
             git reset --hard origin/main
-
             SNAPSHOT_DIR="$snapshot" python - <<'PY'
           import json, os
           from pathlib import Path
-
           root = Path(os.environ["SNAPSHOT_DIR"])
           files = [
               ("data.json", root / "data.json"),
@@ -66,27 +63,23 @@ jobs:
               ("data/TATAELXSI.json", root / "data/TATAELXSI.json"),
               ("data/NSEINDIA.json", root / "data/NSEINDIA.json"),
           ]
-          top_level_price_keys = {
-              "symbol", "provider", "intraday_last", "daily_last",
-              "updated_utc", "updated_ist", "price_updated_ist", "feed_status",
-          }
-          for target_name, fresh_path in files:
-              target = Path(target_name)
-              if not fresh_path.exists() or not target.exists():
+          price_keys = {"symbol", "provider", "intraday_last", "daily_last", "updated_utc", "updated_ist", "price_updated_ist", "feed_status"}
+          for name, source in files:
+              target = Path(name)
+              if not source.exists() or not target.exists():
                   continue
-              fresh = json.loads(fresh_path.read_text(encoding="utf-8"))
+              fresh = json.loads(source.read_text(encoding="utf-8"))
               latest = json.loads(target.read_text(encoding="utf-8"))
-              for key in top_level_price_keys:
+              for key in price_keys:
                   if key in fresh:
                       latest[key] = fresh[key]
-              fresh_validation = fresh.get("data_validation") or {}
-              latest_validation = latest.get("data_validation") or {}
-              if "intraday_freshness" in fresh_validation:
-                  latest_validation["intraday_freshness"] = fresh_validation["intraday_freshness"]
-              latest["data_validation"] = latest_validation
+              fv = fresh.get("data_validation") or {}
+              lv = latest.get("data_validation") or {}
+              if "intraday_freshness" in fv:
+                  lv["intraday_freshness"] = fv["intraday_freshness"]
+              latest["data_validation"] = lv
               target.write_text(json.dumps(latest, separators=(",", ":"), allow_nan=False), encoding="utf-8")
           PY
-
             git add data.json data/
             if git diff --cached --quiet; then
               echo "No market-data changes to publish."
@@ -97,7 +90,7 @@ jobs:
               echo "Market prices published successfully."
               exit 0
             fi
-            echo "Push rejected; refreshing main and re-merging price fields (attempt $attempt)."
+            echo "Push rejected; retrying from latest main (attempt $attempt)."
             sleep $((attempt * 3))
           done
           echo "Unable to publish refreshed prices after three attempts."
