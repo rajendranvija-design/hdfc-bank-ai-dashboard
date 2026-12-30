@@ -533,7 +533,7 @@ def main():
         payload = {
           "symbol":TICKER,"company":STOCK_NAME,"exchange":EXCHANGE,"currency":"INR",
           "provider":"Yahoo Finance via yfinance (unofficial)",
-          "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
+          "updated_utc":now,"updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),"models_updated_ist":datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
           "feed_status":"unavailable","feed_message":reason,
           "data_validation":{"status":"unavailable","issues":[reason]},
           "intraday_last":[],"daily_last":[],
