@@ -295,9 +295,17 @@ def price_prediction_result(df, horizon, limit):
     latest_x = x.dropna().tail(1)
     last_close = float(df["Close"].iloc[-1])
     next_close = last_close * (1.0 + float(final_model.predict(latest_x)[0]))
+    last_ts = pd.Timestamp(df.index[-1])
+    next_ts = last_ts + pd.Timedelta(minutes=5)
+    if next_ts.time() > datetime.strptime("15:30", "%H:%M").time():
+        next_day = pd.Timestamp(last_ts.tz_convert("Asia/Kolkata").date()) + pd.offsets.BDay(1)
+        next_ts = pd.Timestamp(f"{next_day:%Y-%m-%d} 09:20", tz="Asia/Kolkata")
+    elif next_ts.time() < datetime.strptime("09:20", "%H:%M").time():
+        next_ts = pd.Timestamp(f"{last_ts:%Y-%m-%d} 09:20", tz="Asia/Kolkata")
+    next_prediction_time = next_ts.tz_convert("Asia/Kolkata").isoformat()
     mae = float(mean_absolute_error(actual_prices, predicted_prices))
     baseline_mae = float(mean_absolute_error(actual_prices, baseline_prices))
-    return {"status":"experimental","horizon":horizon,"predicted_next_close":round(next_close,2),"reference_close":round(last_close,2),"test_samples":len(rows),"direction_accuracy_pct":round(correct/len(rows)*100,1),"baseline_direction_accuracy_pct":round(baseline_correct/len(rows)*100,1),"mae":round(mae,2),"baseline_mae":round(baseline_mae,2),"series":rows[-limit:],"validation":"Five-fold expanding walk-forward return regression; compared with a zero-return (last-close) baseline"}
+    return {"status":"experimental","horizon":horizon,"predicted_next_close":round(next_close,2),"predicted_next_time":next_prediction_time,"reference_close":round(last_close,2),"test_samples":len(rows),"direction_accuracy_pct":round(correct/len(rows)*100,1),"baseline_direction_accuracy_pct":round(baseline_correct/len(rows)*100,1),"mae":round(mae,2),"baseline_mae":round(baseline_mae,2),"series":rows[-limit:],"validation":"Five-fold expanding walk-forward return regression; compared with a zero-return (last-close) baseline; next-candle estimate is experimental, not guaranteed"}
 def filter_nse_session(df):
     if df is None or df.empty:
         return df
