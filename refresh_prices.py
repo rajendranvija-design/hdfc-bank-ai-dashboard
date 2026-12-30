@@ -96,12 +96,35 @@ def main():
         try:
             refresh(symbol, path)
         except Exception as exc:
-            print(f"ERROR {symbol}: {exc}", file=sys.stderr)
+            now = datetime.now(IST).isoformat()
+            message = f"{type(exc).__name__}: {exc}"
+            print(f"ERROR {symbol}: {message}", file=sys.stderr)
+            old = {}
+            if path.exists():
+                try:
+                    old = json.loads(path.read_text(encoding="utf-8"))
+                except Exception:
+                    old = {}
+            old["symbol"] = old.get("symbol") or symbol
+            old["feed_status"] = "unavailable"
+            old["feed_message"] = message
+            old["price_attempt_ist"] = now
+            validation = old.get("data_validation") or {}
+            validation["status"] = "unavailable"
+            validation["issues"] = list(dict.fromkeys((validation.get("issues") or []) + [f"Latest price refresh failed: {message}"]))
+            validation["intraday_freshness"] = {
+                "status": "unavailable",
+                "issues": [f"Latest price refresh failed: {message}"]
+            }
+            old["data_validation"] = validation
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(path.suffix + ".tmp")
+            tmp.write_text(json.dumps(old, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+            tmp.replace(path)
             failures.append(symbol)
     if failures:
-        print("Failed instruments (previous data preserved): " + ", ".join(failures), file=sys.stderr)
-        if len(failures) == len(INSTRUMENTS):
-            raise SystemExit(1)
+        print("FAILED REQUIRED FEEDS: " + ", ".join(failures), file=sys.stderr)
+        raise SystemExit(1)
 
 if __name__ == "__main__":
     main()
