@@ -14,7 +14,6 @@ INSTRUMENTS = [
     ("BHARTIARTL.NS", Path("data/BHARTIARTL.json")),
     ("KPITTECH.NS", Path("data/KPITTECH.json")),
     ("TATAELXSI.NS", Path("data/TATAELXSI.json")),
-    ("544937.BO", Path("data/NSEINDIA.json")),
 ]
 
 def records(frame):
