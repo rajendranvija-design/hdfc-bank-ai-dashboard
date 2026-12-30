@@ -94,10 +94,12 @@ def validate_ohlcv(df, label):
     }
 
 
-def detect_intraday_gaps(df):
-    """Report missing 5-minute slots within each observed NSE session; never fabricate candles."""
+def detect_intraday_gaps(df, now=None):
+    """Report missing 5-minute slots only through the latest observed candle for an in-progress session."""
     if df is None or df.empty:
         return {"missing_candles": 0, "sessions_with_gaps": 0, "gaps": []}
+    now = now or datetime.now(ZoneInfo("Asia/Kolkata"))
+    now = now.astimezone(ZoneInfo("Asia/Kolkata"))
     idx = pd.DatetimeIndex(df.index)
     if idx.tz is None:
         idx = idx.tz_localize("Asia/Kolkata")
@@ -106,7 +108,16 @@ def detect_intraday_gaps(df):
     gaps = []
     for day in sorted(set(idx.date)):
         session = idx[idx.date == day].sort_values()
-        expected = pd.date_range(pd.Timestamp(f"{day} 09:15", tz="Asia/Kolkata"), pd.Timestamp(f"{day} 15:25", tz="Asia/Kolkata"), freq="5min")
+        session_start = pd.Timestamp(f"{day} 09:15", tz="Asia/Kolkata")
+        session_close = pd.Timestamp(f"{day} 15:25", tz="Asia/Kolkata")
+        # Do not count future candles as missing during today's still-open session.
+        observed_end = min(session.max(), session_close)
+        if day == now.date():
+            current_slot = now.replace(second=0, microsecond=0, minute=(now.minute // 5) * 5)
+            observed_end = min(observed_end, pd.Timestamp(current_slot))
+        if observed_end < session_start:
+            continue
+        expected = pd.date_range(session_start, observed_end, freq="5min")
         missing = expected.difference(session)
         if len(missing):
             gaps.append({"date": str(day), "missing_candles": int(len(missing)), "first_missing": missing[0].isoformat(), "last_missing": missing[-1].isoformat()})
