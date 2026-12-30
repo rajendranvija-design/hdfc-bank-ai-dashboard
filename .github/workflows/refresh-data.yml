@@ -26,7 +26,10 @@ jobs:
         id: market_window
         run: |
           read -r weekday hhmm <<< "$(TZ=Asia/Kolkata date +'%u %H%M')"
-          if [[ "$weekday" -le 5 ]] && (( 10#$hhmm >= 830 && 10#$hhmm <= 1600 )); then
+          hour=$((10#${hhmm:0:2}))
+          minute=$((10#${hhmm:2:2}))
+          minutes=$((hour * 60 + minute))
+          if [[ "$weekday" -le 5 && "$minutes" -ge 510 && "$minutes" -le 960 ]]; then
             echo "active=true" >> "$GITHUB_OUTPUT"
           else
             echo "active=false" >> "$GITHUB_OUTPUT"
